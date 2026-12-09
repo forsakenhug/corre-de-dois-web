@@ -18,7 +18,7 @@ function roads(structure){
  return [
   f('service',['service'],'#98aebc',zoom(15,0,19,4),14),
   f('street-casing',street,'#516b81',zoom(11,0,15,4.3,18,12),11),
-  f('street',street,'#d1deeb',zoom(11,0,15,2.85,18,9),11),
+  f('street',street,'#dce8fa',zoom(11,0,15,2.85,18,9),11),
   f('collector-casing',collector,'#465f78',zoom(9,.6,14,4,18,15),8),
   f('collector',collector,'#e4e9ea',zoom(9,.4,14,2.55,18,11.5),8),
   f('highway-casing',highway,'#324b67',zoom(7,.8,13,4.2,18,22),6),
@@ -29,18 +29,18 @@ function roads(structure){
 const symbol=(id,source,color,halo,minzoom,filter)=>({
  id,type:'symbol',source:'streets','source-layer':source,minzoom,filter,paint:{'text-color':color,'text-halo-color':halo}
 });
-const sea='#2387ac';
+const sea='#1799c5';
 export function makeCoastalMap(){
  return {
   sources:{streets:{url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'}},
   layers:[
-   {id:'land',type:'background',paint:{'background-color':'#829bb2'}},
-   area('urban','landuse','#879fb5',feature('class',['residential','commercial','retail'])),
+   {id:'land',type:'background',paint:{'background-color':'#708eb5'}},
+   area('urban','landuse','#7795bb',feature('class',['residential','commercial','retail'])),
    area('industry','landuse','#a39998',feature('class',['industrial','railway','quarry'])),
    area('wood','landcover','#4f8d70',feature('class',['wood','forest','scrub'])),
    area('field','landcover','#82a07e',feature('class',['grass','farmland'])),
    area('sand','landcover','#c9b69a',feature('class',['sand'])),
-   area('parks','park','#73a47a'),
+   area('parks','park','#7eae6e'),
    area('water','water',sea,['!=',['get','brunnel'],'tunnel']),
    {id:'streams',type:'line','source-layer':'waterway',minzoom:11,paint:{'line-color':'#377f94','line-width':zoom(11,.7,17,3)}},
    {...area('buildings','building','#a9bac7'),minzoom:14,paint:{'fill-color':'#a9bac7','fill-outline-color':'#8396a7'}},

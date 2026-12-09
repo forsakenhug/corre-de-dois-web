@@ -299,3 +299,26 @@ body:has(#navigator.received-view[open]){overflow:hidden}
  #navigator.received-view[open]{grid-template-rows:auto minmax(285px,1fr) auto auto auto auto auto auto}
 }
 .route-preview-actions [aria-disabled="true"]{opacity:.46;cursor:default}
+
+/* The mission card and its map marker share one state and accent. */
+.mission-dispatch-in{animation:dispatch-in .26s cubic-bezier(.21,.74,.42,1) both}
+@keyframes dispatch-in{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.mission-dispatch-in{animation:none}}
+.map-callout[data-mission-status=accepted] .map-callout-tag{background:#eab4ed}
+.map-callout[data-mission-status=done] .map-callout-tag{background:#96edcf}
+.map-callout[data-mission-status=declined] .map-callout-tag{background:#c0c9dc}
+.mission-pin-selected::before{
+ background:conic-gradient(from 27deg,#fff4ed 0 19%,transparent 19% 26%,#fff4ed 26% 48%,transparent 48% 55%,#fff4ed 55% 78%,transparent 78% 86%,#fff4ed 86%)
+}
+.nav-pin.mission-pin-selected>span{outline:1.5px solid #ffc2e5}
+.nav-pin.mission-pin-active>span{color:#f5bae9}
+.nav-pin.mission-pin-complete>span{color:#96edcf}
+.nav-pin .mission-pin-reward{
+ position:absolute;z-index:2;top:-1px;right:-1px;width:15px;height:15px;display:grid;place-items:center;
+ border-radius:50%;background:#1a213b;color:#ffadd6;border:1px solid #fdf0f6
+}
+.nav-pin .mission-pin-reward svg{width:10px;height:10px;display:block}
+.nav-mission-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0}
+.nav-mission-reward{display:flex;gap:4px;align-items:center;min-width:0;color:#ffb9d9}
+.nav-mission-reward .ui-icon,.nav-mission-reward svg{width:14px;height:14px}
+.route-ribbon[data-received=true]{background:#132444f7}

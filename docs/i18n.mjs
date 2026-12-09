@@ -1,4 +1,8 @@
 const translations = `
+EM ANDAMENTO|IN PROGRESS|EN CURSO
+CONCLUÍDA|COMPLETE|COMPLETADA
+RECUSADA|DECLINED|RECHAZADA
+Só aparece no seu aparelho até você enviar. Qualquer pessoa com o link pode abrir e responder.|Only visible on this device until you share it. Anyone with the link can open it and respond.|Solo se ve en este dispositivo hasta que la compartas. Cualquiera con el enlace puede abrirla y responder.
 Etapas da missão|Mission steps|Pasos de la misión
 Pedido|Request|Pedido
 Qual é o pedido?|What needs doing?|¿Qué hay que hacer?
