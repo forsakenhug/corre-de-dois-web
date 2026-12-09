@@ -1,5 +1,6 @@
 import {missionFragment,readMission,replyFragment,readReply,replyAllowed} from './share.mjs';
 import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
+import {mapOptions,setZoomRail} from './map-controls.mjs';
 import {coastalLayer} from './map-tiles.mjs';
 import {makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
 import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs';
@@ -8,6 +9,7 @@ let destination=null;
 const storageKey='corre-de-dois:v1';
 let missions=[], filter='open', timer, boardMap, boardPins, focusedMission, viewSignature;
 let boardTiles, useRelief=true;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 try{useRelief=localStorage.getItem('corre-de-dois:map-flat')!=='1';}catch{}
 const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
 const demo={...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
@@ -168,7 +170,7 @@ function highlightMission(m){
  action.append(icon(m.kind,'map-callout-icon'),copy,el('span','Ver missão','map-callout-open'));frame.append(action);
 }
 function clearRoute(state){
- state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;
+ state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;if(state.fit)state.fit.hidden=true;
  guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
 }
 function syncBoard(rows){
@@ -180,10 +182,11 @@ function syncBoard(rows){
  }
  if(!boardMap){
   $('#board-map').closest('.map').classList.add('has-streets');
-  boardMap=L.map('board-map',{scrollWheelZoom:false,zoomControl:false}).setView(demoPlace.point,15);
-  const view=boardTiles=tileLayer(false).addTo(boardMap);
+  boardMap=L.map('board-map',{...mapOptions(reducedMotion),zoomControl:false}).setView(demoPlace.point,15);
+  const view=boardTiles=tileLayer(false);
   L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(boardMap);
-  view.on('tileerror',()=>{$('#map-source').textContent='Algumas ruas podem não carregar';});
+  trackTiles(view,$('#board-map').parentElement,$('#map-source'));view.addTo(boardMap);
+  setZoomRail(boardMap,$('#atlas-zoom'),$('#atlas-zoom-value'));
   L.control.zoom({position:'bottomright',zoomInTitle:'Aproximar',zoomOutTitle:'Afastar'}).addTo(boardMap);
   boardPins=L.layerGroup().addTo(boardMap);
   $('#board-map').closest('.map').classList.add('has-streets');
@@ -210,17 +213,31 @@ function syncBoard(rows){
 }
 function focusMapMission(m){
  highlightMission(m);
- boardMap.panTo(m.destination.point,{animate:false});
+ boardMap.setView(m.destination.point,Math.max(boardMap.getZoom(),16),{animate:atlas.open&&!reducedMotion});
+ if(atlas.open)showAtlasPanel(false);
  if(atlas.open){
   const wasOnIndex=atlas.contains(document.activeElement)&&document.activeElement?.classList.contains('atlas-index-row');
   renderAtlasIndex(visible(missions,filter).filter(x=>safePlace(x.destination)&&atlasMatch(x,atlasFilter)));
-  if(wasOnIndex)$('#atlas-index [aria-pressed="true"]')?.focus();
+  if(wasOnIndex){if(atlasPanelToggle.offsetWidth)atlasPanelToggle.focus();else $('#atlas-index [aria-pressed="true"]')?.focus();}
  }
 }
 function tileLayer(routing){
  const layer=coastalLayer(L,routing);
  layer.options.relief=useRelief;
  return layer;
+}
+function trackTiles(tiles,host,caption){
+ let failed=false,attempted=false,completed=false;
+ const notice=el('div',null,'map-health');notice.hidden=true;
+ const copy=el('span','Carregando ruas…');copy.setAttribute('role','status');
+ const retry=btn('Tentar novamente','ghost',()=>{completed=false;failed=false;tiles.redraw();});
+ retry.hidden=true;notice.append(copy,retry);host.append(notice);
+ const state=()=>{notice.hidden=completed&&!failed;retry.hidden=!failed;copy.textContent=failed?'Parte do mapa não carregou.':'Carregando ruas…';
+  if(caption)caption.textContent=failed?'Ruas parcialmente indisponíveis':'Ruas e destinos reais';};
+ tiles.on('loading',()=>{failed=false;attempted=true;if(!completed)state();});
+ tiles.on('tileerror',()=>{failed=true;if(attempted)state();});
+ tiles.on('load',()=>{completed=true;state();});
+ notice.hidden=false;
 }
 function interestText(state){
  return state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.';
@@ -242,10 +259,12 @@ function openMap(mode,place,after,demoOrigin,kind='other'){
  }
  if(!window.L){stats.textContent='Mapa indisponível neste navegador.';return;}
  const starting=place?.point??city;
- const map=L.map('live-map',{scrollWheelZoom:false}).setView(starting,place?16:14);state.map=map;
- const tiles=tileLayer(mode==='route').addTo(map);state.tiles=tiles;
+ const map=L.map('live-map',mapOptions(reducedMotion,true)).setView(starting,place?16:14);state.map=map;
+ const tiles=tileLayer(mode==='route');state.tiles=tiles;
  L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(map);
- tiles.once('tileerror',()=>{if(nav===state&&!state.pos)stats.textContent='Algumas ruas podem não carregar. Use o Google Maps se precisar.';});
+ $('#navigator .map-health')?.remove();
+ trackTiles(tiles,$('#live-map').parentElement);tiles.addTo(map);
+ const fit=btn('Enquadrar rota','ghost',()=>fitRoute(state));fit.classList.add('route-fit');fit.hidden=true;actions.append(fit);state.fit=fit;
  const marker=(point)=>{
   if(state.marker)state.marker.setLatLng(point);
   else state.marker=L.marker(point,{icon:pinIcon(kind),alt:'Destino',keyboard:false}).addTo(map);
@@ -310,6 +329,10 @@ function gpsStart(state){
   stats.textContent='Não consegui acessar o GPS. Escolha a saída no mapa ou use o Google Maps.';
  },{enableHighAccuracy:true,maximumAge:4000,timeout:12000});
 }
+function fitRoute(state,animate=!reducedMotion){
+ if(!state.lastResult)return;
+ state.map.fitBounds(L.latLngBounds([...state.lastResult.points,state.place.point]).pad(.08),{maxZoom:17,paddingTopLeft:[30,82],paddingBottomRight:[26,28],animate});
+}
 async function calculate(state){
  if(state.busy||!state.pos)return;
  if(Date.now()-lastRoute<1200){stats.textContent='Aguarde um instante para recalcular.';return;}
@@ -330,12 +353,13 @@ async function calculate(state){
   ];
   if(!state.watch)state.origin?.setLatLng(result.origin.point);
   state.line.push(L.circleMarker(result.arrival.point,{radius:5,color:'#fff5fd',fillColor:'#f278b4',fillOpacity:1,weight:2,interactive:false}).addTo(state.map));
-  state.map.fitBounds(L.latLngBounds([...result.points,state.place.point]).pad(.1),{maxZoom:17,paddingTopLeft:[32,88],paddingBottomRight:[28,36],animate:false});
+  
   const distance=result.distance<1000?Math.round(result.distance)+' m':(result.distance/1000).toFixed(1).replace('.',',')+' km';
   const ride=profile==='car'?'De carro':'A pé';
   const gap=result.arrival.offset??0;
   const arrivalNote=gap>25?' A rota termina na via, a '+Math.round(gap)+' m do pino em linha reta.':'';
   state.lastResult=result;
+  fitRoute(state,false);state.fit.hidden=false;
   stats.textContent=ride+' · '+distance+' · '+Math.max(1,Math.round(result.duration/60))+' min estimados.'+arrivalNote;
   $('#route-head').textContent=profile==='car'?'ROTA DE CARRO':'ROTA A PÉ';
   $('#route-sub').textContent=distance+' • '+Math.max(1,Math.round(result.duration/60))+' min';
@@ -352,12 +376,20 @@ const atlas=$('#atlas'), district=$('#mission-district'), atlasSlot=$('#atlas-sl
 const anchor=document.createComment('mission-map');
 district.before(anchor);
 const markerStorage='corre-de-dois:map-markers-v1';
-let personalPins=[], waypoint=null, atlasFilter='all', extras;
+let personalPins=[], waypoint=null, atlasFilter='all', extras, searchTarget=null;
+const atlasPanel=$('#atlas-panel'), atlasPanelToggle=$('#atlas-panel-toggle');
+function showAtlasPanel(open){
+ atlasPanel.dataset.expanded=String(open);
+ atlasPanelToggle.setAttribute('aria-expanded',String(open));
+}
+atlasPanelToggle.onclick=()=>showAtlasPanel(atlasPanel.dataset.expanded!=='true');
 try{personalPins=(JSON.parse(localStorage.getItem(markerStorage))??[]).filter(p=>typeof p?.id==='string'&&safePlace(p)).slice(0,16);}catch{}
 const atlasMatch=(m,category)=>category==='all'||category===m.kind;
 const pinPoint=()=>{
  const c=boardMap.getCenter();
- return safePlace({label:'Ponto no mapa',point:[c.lat,c.lng]});
+ const point=[c.lat,c.lng];
+ if(searchTarget&&boardMap.distance(searchTarget.point,point)<2)return searchTarget;
+ return safePlace({label:'Ponto no mapa',point});
 };
 function refreshAtlasLayers(){
  if(!boardMap||!window.L)return;
@@ -383,7 +415,10 @@ function renderAtlasIndex(placed){
   if(atlasFilter==='personal'&&!personalPins.length)index.append(el('p','Nenhum marcador pessoal.'));
   for(const p of personalPins){
    const item=el('div',null,'atlas-personal');
-   const focus=btn(null,'atlas-index-row',()=>boardMap.panTo(p.point,{animate:false}));
+   const focus=btn(null,'atlas-index-row',()=>{
+    boardMap.setView(p.point,Math.max(boardMap.getZoom(),16),{animate:!reducedMotion});
+    showAtlasPanel(false);if(atlasPanelToggle.offsetWidth)atlasPanelToggle.focus();
+   });
    focus.append(icon('star'),el('span',p.label));
    const remove=btn('×','ghost',()=>{
     personalPins=personalPins.filter(x=>x.id!==p.id);persistPins();syncBoard(visible(missions,filter));$('#atlas-pin').focus();atlasLive.textContent='Marcador removido.';
@@ -402,6 +437,26 @@ function drawAtlasFilters(){
   b.append(el('span',name));filters.append(b);
  }
 }
+const atlasSearch=$('#atlas-search'),atlasResults=$('#atlas-results');
+let searchSequence=0;
+atlasSearch.onsubmit=async event=>{
+ event.preventDefault();const turn=++searchSequence,button=$('#atlas-search-submit');
+ button.disabled=true;atlasResults.textContent='Buscando locais…';
+ try{
+  const places=await findPlaces($('#atlas-query').value);
+  if(turn!==searchSequence||!atlas.open)return;
+  if(!places.length){atlasResults.textContent='Nenhum local encontrado. Tente incluir a cidade.';return;}
+  atlasResults.replaceChildren(...places.map(place=>btn(place.label,'atlas-index-row',()=>{
+   searchTarget=place;
+   waypoint=place;
+   boardMap.setView(place.point,17,{animate:!reducedMotion});
+   refreshAtlasLayers();renderAtlasIndex(visible(missions,filter).filter(m=>safePlace(m.destination)&&atlasMatch(m,atlasFilter)));
+   atlasLive.textContent='Destino escolhido: '+place.label;
+   showAtlasPanel(false);$('#atlas-route').focus();
+  })));
+ }catch(error){if(turn===searchSequence)atlasResults.textContent=error.message;}
+ finally{if(turn===searchSequence)button.disabled=false;}
+};
 const reliefToggle=$('#atlas-relief');
 reliefToggle.setAttribute('aria-pressed',String(useRelief));
 reliefToggle.onclick=()=>{
@@ -412,13 +467,19 @@ reliefToggle.onclick=()=>{
 };
 $('#open-atlas').onclick=()=>{
  if(!boardMap){tell('O mapa não está disponível neste navegador.');return;}
+ const center=boardMap.getCenter();
  atlasSlot.append(district);atlas.showModal();atlasFilter='all';drawAtlasFilters();
- boardMap.invalidateSize({pan:false,animate:false});syncBoard(visible(missions,filter));
- boardMap.getContainer().focus();
+ showAtlasPanel(false);boardMap.scrollWheelZoom.enable();
+ boardMap.invalidateSize({pan:false,animate:false});boardMap.panTo(center,{animate:false});syncBoard(visible(missions,filter));
+ boardMap.getContainer().focus({preventScroll:true});
 };
 $('#close-atlas').onclick=()=>atlas.close();
 atlas.addEventListener('close',()=>{
- anchor.after(district);atlasFilter='all';boardMap.invalidateSize({pan:false,animate:false});syncBoard(visible(missions,filter));$('#open-atlas').focus();
+ const center=boardMap.getCenter();
+ searchSequence++;$('#atlas-search-submit').disabled=false;atlasResults.replaceChildren();
+ boardMap.scrollWheelZoom.disable();anchor.after(district);atlasFilter='all';
+ boardMap.invalidateSize({pan:false,animate:false});boardMap.panTo(center,{animate:false});
+ syncBoard(visible(missions,filter));$('#open-atlas').focus({preventScroll:true});
 });
 $('#atlas-home').onclick=()=>{
  const m=missions.find(x=>x.id===focusedMission);
@@ -428,13 +489,13 @@ $('#atlas-home').onclick=()=>{
 };
 $('#atlas-pin').onclick=()=>{
  if(personalPins.length>=16){atlasLive.textContent='Limite de 16 marcadores. Remova um primeiro.';return;}
- const next=personalPins.length+1;
- personalPins.push({...pinPoint(),id:crypto.randomUUID(),label:'Marcador '+next});
+ const place=pinPoint(),next=personalPins.length+1;
+ personalPins.push({...place,id:crypto.randomUUID(),label:place.label==='Ponto no mapa'?'Marcador '+next:place.label});
  const saved=persistPins();syncBoard(visible(missions,filter));
  atlasLive.textContent=saved?'Marcador salvo neste navegador.':'Marcador salvo apenas nesta sessão.';
 };
 $('#atlas-waypoint').onclick=()=>{
- waypoint={...pinPoint(),label:'Destino no mapa'};
+ const point=pinPoint();waypoint={...point,label:point.label==='Ponto no mapa'?'Destino no mapa':point.label};
  syncBoard(visible(missions,filter));
  atlasLive.textContent='Destino marcado. Abra “Ver rota” para escolher a saída.';
 };

@@ -4,7 +4,7 @@ import {makeCoastalMap} from '../docs/map-style.mjs';
 
 const design=makeCoastalMap(), size=256, vectorLimit=14, maxCached=110;
 let metadata;
-const cache=new Map();
+const cache=new Map(), decoded=new WeakMap();
 function tileMetadata(){
  if(!metadata)metadata=fetch(design.sources.streets.url,{signal:AbortSignal.timeout(14000)})
   .then(r=>{if(!r.ok)throw Error('Tile index unavailable');return r.json();})
@@ -15,14 +15,23 @@ function tileMetadata(){
 async function getVectorTile(z,x,y){
  const n=2**z; x=((x%n)+n)%n;
  const key=[z,x,y].join('/');
- if(cache.has(key))return cache.get(key);
+ if(cache.has(key)){const hit=cache.get(key);cache.delete(key);cache.set(key,hit);return hit;}
  const promise=tileMetadata().then(template=>fetch(template.replace('{z}',z).replace('{x}',x).replace('{y}',y),{signal:AbortSignal.timeout(14000)}))
   .then(r=>{if(!r.ok)throw Error('Map tile unavailable');return r.arrayBuffer();})
   .then(bytes=>new VectorTile(new PbfReader(new Uint8Array(bytes))))
-  .catch(e=>{cache.delete(key);throw e;});
+  .catch(e=>{if(cache.get(key)===promise)cache.delete(key);throw e;});
  cache.set(key,promise);
  if(cache.size>maxCached)cache.delete(cache.keys().next().value);
  return promise;
+}
+function prepared(layer,i){
+ let entries=decoded.get(layer);
+ if(!entries){entries=new Map();decoded.set(layer,entries);}
+ if(!entries.has(i)){
+  const f=layer.feature(i);
+  entries.set(i,{f,bounds:f.bbox(),geometry:null});
+ }
+ return entries.get(i);
 }
 function value(expr,p,z,type){
  if(!Array.isArray(expr))return expr;
@@ -107,12 +116,12 @@ function render(canvas,vector,z,dx,dy,overzoom,ratio,useRelief){
   const layer=vector.layers[def['source-layer']];
   if(!layer||z<(def.minzoom??0))continue;
   for(let j=0;j<layer.length;j++){
-   const f=layer.feature(j);
+   const entry=prepared(layer,j),f=entry.f;
    if(def.filter&&!value(def.filter,f.properties,z,f.type))continue;
    const project=p=>[p.x*size/f.extent*overzoom-dx*size,p.y*size/f.extent*overzoom-dy*size];
-   const bounds=f.bbox(),min=project({x:bounds[0],y:bounds[1]}),max=project({x:bounds[2],y:bounds[3]});
+   const bounds=entry.bounds,min=project({x:bounds[0],y:bounds[1]}),max=project({x:bounds[2],y:bounds[3]});
    if(max[0]<-18||max[1]<-18||min[0]>274||min[1]>274)continue;
-   const parts=f.loadGeometry();
+   const parts=entry.geometry??=f.loadGeometry();
    if(def.type==='fill'&&f.type===3){
     const outline=useRelief&&def.id==='buildings'&&z>=15?relief(ctx,parts,project,f.properties.render_height,z):project;
     path(ctx,parts,outline,true);ctx.fillStyle=def.paint['fill-color'];ctx.fill('evenodd');
@@ -144,5 +153,5 @@ export function coastalLayer(L,routing){
    return c;
   }
  });
- return new Layer({attribution,relief:true,maxZoom:19,keepBuffer:1,updateWhenIdle:true});
+ return new Layer({attribution,relief:true,maxZoom:19,keepBuffer:2,updateWhenIdle:true,updateWhenZooming:false});
 }

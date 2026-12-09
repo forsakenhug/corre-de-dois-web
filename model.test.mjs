@@ -106,3 +106,18 @@ test('every usable map category has distinctive, controlled achromatic SVG geome
  assert.ok(icons.every(svg=>svg.includes('viewBox="0 0 24 24"')));
  assert.equal(glyph('<img onerror>'),glyph('other'));
 });
+
+import {clampZoom,mapOptions,mapZoomStep} from './docs/map-controls.mjs';
+test('map controls clamp fractional zoom and avoid hijacking dashboard scroll',()=>{
+ assert.equal(clampZoom(14.63),14.75);
+ assert.equal(clampZoom(0),4);
+ assert.equal(clampZoom(400),19);
+ const board=mapOptions(false), live=mapOptions(false,true), accessible=mapOptions(true,true);
+ assert.equal(board.zoomSnap,mapZoomStep);
+ assert.equal(board.zoomDelta,.5);
+ assert.equal(board.scrollWheelZoom,false);
+ assert.equal(live.scrollWheelZoom,true);
+ assert.equal(live.touchZoom,true);
+ assert.equal(accessible.zoomAnimation,false);
+ assert.equal(accessible.fadeAnimation,false);
+});
