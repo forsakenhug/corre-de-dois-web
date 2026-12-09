@@ -1,7 +1,7 @@
 import {missionFragment,readMission,replyFragment,readReply,replyAllowed} from './share.mjs';
 import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
-import {mapOptions,setZoomRail} from './map-controls.mjs';
-import {coastalLayer} from './map-tiles.mjs';
+import {mapOptions,setZoomRail} from './map-controls.mjs?v=map-controls-1';
+import {coastalLayer} from './map-tiles.mjs?v=map-controls-1';
 import {makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
 import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs';
 const $=s=>document.querySelector(s);
