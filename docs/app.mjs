@@ -1,21 +1,17 @@
 import {missionFragment,readMission,replyFragment,readReply,replyAllowed} from './share.mjs';
+import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
 import {coastalLayer} from './map-tiles.mjs';
-import {kinds,makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
+import {makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
 import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs';
 const $=s=>document.querySelector(s);
 let destination=null;
 const storageKey='corre-de-dois:v1';
-const seeds=[
-  {...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor. A manhã tá pedindo socorro.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true},
-  {...makeMission({title:'Busque a roupa na lavanderia',person:'Rafa',kind:'errand',detail:'Pega a sacola no balcão antes de voltar.'},'demo-laundry'),demo:true},
-  {...makeMission({title:'Deixe um bilhete surpresa',person:'Bia',kind:'surprise',detail:'Pode ser uma piada ruim. Principalmente se for bem ruim.'},'demo-surprise'),demo:true}
-];
-let missions=seeds, filter='open', timer, boardMap, boardPins;
+let missions=[], filter='open', timer, boardMap, boardPins, focusedMission;
 const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
-seeds[0].destination=demoPlace;seeds[0].location=demoPlace.label;
+const demo={...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey));
-  if(Array.isArray(saved))missions=saved;
+  missions=userMissions(saved);
 } catch {}
 function remember(){try{localStorage.setItem(storageKey,JSON.stringify(missions));return true;}catch{tell('O navegador não permitiu salvar. As missões ficam só nesta sessão.');return false;}}
 function tell(message){
@@ -45,14 +41,20 @@ function render(){
  const points=[[33,42],[57,33],[28,72],[51,59],[20,52],[61,47]];
  rows.forEach(m=>{
   const card=btn(null,'card',()=>show(m.id));
-  const glyph=el('span',kinds[m.kind]??'◇','glyph');glyph.setAttribute('aria-hidden','true');
+  const symbol=icon(m.kind,'glyph');
   const copy=el('span',null);
   copy.append(el('strong',m.title),el('span',m.demo?'Exemplo · '+m.person:'Para '+m.person,'sub'));
-  card.append(glyph,copy,el('span',statusText[m.status],'flag'));$('#list').append(card);
+  card.append(symbol,copy,el('span',statusText[m.status],'flag'));$('#list').append(card);
  });
- if(!rows.length)$('#list').append(el('p','Nenhuma missão neste filtro.','empty'));
+ if(!rows.length){
+   const blank=el('div',null,'empty-panel');
+   if(!missions.length){
+    blank.append(icon('other','empty-symbol'),el('strong','Nenhuma missão por aqui'),el('p','As missões que você criar ou receber aparecem aqui.'),btn('Criar primeira missão','primary',()=>$('#editor').showModal()));
+   }else blank.append(el('p','Nenhuma missão neste filtro.','empty'));
+   $('#list').append(blank);
+ }
  if(!window.L)rows.slice(0,points.length).forEach((m,i)=>{
-  const pin=btn(kinds[m.kind]??'◇','pin',()=>show(m.id));
+  const pin=btn(null,'pin',()=>show(m.id));pin.append(icon(m.kind));
   pin.setAttribute('aria-label','Abrir missão: '+m.title);
   pin.style.left=points[i][0]+'%';pin.style.top=points[i][1]+'%';$('#pins').append(pin);
  });
@@ -60,17 +62,19 @@ function render(){
  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
 }
 function show(id){
- const m=missions.find(x=>x.id===id);if(!m)return;
- const d=$('#detail');d.replaceChildren();d.className='details';
+ const m=id===demo.id?demo:missions.find(x=>x.id===id);if(!m)return;
+ const d=$('#detail');d.replaceChildren();d.className='details mission-sheet';
  const head=el('div',null,'dialog-head');
  const x=btn('×','close',()=>close('mission'));x.setAttribute('aria-label','Fechar');
- head.append(el('h2',m.title),x);d.append(head);
- d.append(el('p','Para '+m.person+' · '+statusText[m.status]+(m.demo?' · Exemplo':'')));
+ const heading=el('div',null,'mission-heading');
+ heading.append(el('span',m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'SUA MISSÃO','mission-kicker'),el('h2',m.title));
+ head.append(icon(m.kind,'mission-emblem'),heading,x);d.append(head);
+ d.append(el('p','Para '+m.person+' · '+(categoryNames[m.kind]??'Outra')+' · '+statusText[m.status],'mission-meta'));
  if(m.detail)d.append(el('p',m.detail));
- if(m.reward)d.append(el('p','Recompensa: '+m.reward));
+ if(m.reward){const reward=el('p',null,'mission-reward');reward.append(icon('heart'),el('span',m.reward));d.append(reward);}
  if(m.location){
    d.append(el('p','Destino: '+m.location));
-   if(m.destination)d.append(btn('Abrir GPS','light',()=>{close('mission');openMap('route',m.destination,()=>show(id));}));
+   if(m.destination)d.append(btn(m.demo?'Testar rota de carro':'Abrir GPS','light',()=>{close('mission');openMap('route',m.destination,()=>show(id),m.demo?[-2.5295,-44.3016]:null,m.kind);}));
    else d.append(link('Ver destino no Google Maps',route(m.location)));
  }
  const outgoing=el('div',null,'actions');
@@ -88,12 +92,18 @@ function show(id){
  }
  const steps=el('div',null,'actions');
  const allowed={pending:[['accept','Marcar como aceita'],['decline','Marcar como recusada']],accepted:[['complete','Marcar como concluída'],['decline','Marcar como recusada']]};
- for(const [action,label] of allowed[m.status]??[])steps.append(btn(m.incoming?({accept:'Aceitar missão',decline:'Recusar missão',complete:'Concluir missão'})[action]:label,action==='decline'?'ghost':'light',()=>{
+ for(const [action,label] of m.demo?[]:(allowed[m.status]??[]))steps.append(btn(m.incoming?({accept:'Aceitar missão',decline:'Recusar missão',complete:'Concluir missão'})[action]:label,action==='decline'?'ghost':'light',()=>{
   m.status=advance(m.status,action);remember();render();show(id);d.querySelector('.close').focus();
  }));
  if(steps.childElementCount)d.append(steps);
  if(!$('#mission').open)$('#mission').showModal();
 }
+const kindSelect=$('#form select[name=kind]');
+function paintKind(){
+ const k=kindSelect.value;
+ $('#kind-preview').replaceChildren(icon(k),el('span',(categoryNames[k]??'Outra')+' · símbolo no mapa'));
+}
+kindSelect.onchange=paintKind;paintKind();
 $('#add').onclick=()=>$('#editor').showModal();
 $('[data-close]').onclick=()=>close('editor');
 $('#form').onsubmit=e=>{
@@ -102,7 +112,7 @@ $('#form').onsubmit=e=>{
    const m=makeMission({...Object.fromEntries(new FormData(e.target)),location:destination?.label},crypto.randomUUID());
    if(destination)m.destination=destination;
    m.token=crypto.randomUUID();
-   missions.unshift(m);const saved=remember();e.target.reset();destination=null;$('#places').replaceChildren();$('#picked').textContent='Nenhum destino escolhido.';close('editor');filter='open';render();show(m.id);if(saved)tell('Missão criada.');
+   missions.unshift(m);const saved=remember();e.target.reset();paintKind();destination=null;$('#places').replaceChildren();$('#picked').textContent='Nenhum destino escolhido.';close('editor');filter='open';render();show(m.id);if(saved)tell('Missão criada.');
  }catch(error){tell(error.message);}
 };
 document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
@@ -137,9 +147,23 @@ dlg.addEventListener('close',()=>{
  nav.map?.remove();
  const after=nav.after;nav=null;after?.();
 });
-function pinIcon(symbol,origin=false){
- const glyph=origin?'▲':symbol;
- return L.divIcon({html:'<span aria-hidden="true">'+glyph+'</span>',className:'nav-pin'+(origin?' nav-origin':''),iconSize:[36,36],iconAnchor:[18,18]});
+function icon(kind,cls=''){
+ const span=el('span',null,'ui-icon '+cls);span.setAttribute('aria-hidden','true');span.innerHTML=glyph(kind);return span;
+}
+function pinIcon(kind,origin=false){
+ return L.divIcon({html:'<span>'+glyph(origin?'direction':kind)+'</span>',className:'nav-pin'+(origin?' nav-origin':''),iconSize:[40,40],iconAnchor:[20,20]});
+}
+function highlightMission(m){
+ focusedMission=m?.id??null;
+ const frame=$('#map-feature');
+ frame.replaceChildren();
+ if(!m){frame.hidden=true;return;}
+ frame.hidden=false;
+ const action=btn(null,'map-callout',()=>show(m.id));
+ const copy=el('span',null,'map-callout-copy');
+ copy.append(el('span',m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'MISSÃO MARCADA','map-callout-tag'),el('strong',m.title));
+ if(m.detail||m.destination?.label)copy.append(el('span',m.detail||m.destination.label,'map-callout-location'));
+ action.append(icon(m.kind,'map-callout-icon'),copy,el('span','Ver missão','map-callout-open'));frame.append(action);
 }
 function clearRoute(state){
  state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;
@@ -163,15 +187,17 @@ function syncBoard(rows){
   $('#map-source').textContent='Ruas e destinos reais';
  }
  boardPins.clearLayers();
- const points=rows.filter(m=>safePlace(m.destination)).map(m=>{
-  const title='Abrir missão: '+m.title;
-  const marker=L.marker(m.destination.point,{icon:pinIcon('♥'),title,alt:title}).addTo(boardPins);
-  marker.on('click',()=>show(m.id));
+ const placed=rows.filter(m=>safePlace(m.destination));
+ const points=placed.map(m=>{
+  const title='Destacar missão: '+m.title;
+  const marker=L.marker(m.destination.point,{icon:pinIcon(m.kind),title,alt:title}).addTo(boardPins);
+  marker.on('click',()=>{highlightMission(m);boardMap.panTo(m.destination.point);});
   return m.destination.point;
  });
  if(points.length>1)boardMap.fitBounds(L.latLngBounds(points).pad(.28),{maxZoom:16});
  else if(points.length===1)boardMap.setView(points[0],14);
- info.textContent=points.length?'Toque num destino.':'Missões sem destino não aparecem no mapa.';
+ highlightMission(placed.find(m=>m.id===focusedMission)??placed[0]);
+ info.textContent=points.length?'Toque num pino para trocar a missão em destaque.':'Adicione um destino à missão para aparecer no mapa.';
 }
 function tileLayer(routing){
  return coastalLayer(L,routing);
@@ -179,7 +205,7 @@ function tileLayer(routing){
 function interestText(state){
  return state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.';
 }
-function openMap(mode,place,after,demoOrigin){
+function openMap(mode,place,after,demoOrigin,kind='other'){
  if(dlg.open)return;
  const state={mode,place,after,profile:'car',watch:null,pos:null,marker:null,line:[],lastResult:null};
  nav=state;actions.replaceChildren();guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
@@ -187,6 +213,7 @@ function openMap(mode,place,after,demoOrigin){
  $('#nav-title').textContent=mode==='pick'?'Marque o destino':place.label;
  stats.textContent=interestText(state);
  $('#route-ribbon').hidden=mode!=='route';
+ $('#route-symbol').replaceChildren(icon(kind));
  $('#route-head').textContent='DESTINO MARCADO';
  $('#route-sub').textContent=place?.label??'';
  dlg.showModal();
@@ -200,7 +227,7 @@ function openMap(mode,place,after,demoOrigin){
  tiles.once('tileerror',()=>{if(nav===state&&!state.pos)stats.textContent='Algumas ruas podem não carregar. Use o Google Maps se precisar.';});
  const marker=(point)=>{
   if(state.marker)state.marker.setLatLng(point);
-  else state.marker=L.marker(point,{icon:pinIcon('♥'),alt:'Destino',keyboard:false}).addTo(map);
+  else state.marker=L.marker(point,{icon:pinIcon(kind),alt:'Destino',keyboard:false}).addTo(map);
  };
  if(place)marker(place.point);
  if(mode==='pick'){
@@ -299,7 +326,7 @@ async function calculate(state){
   if(nav===state&&(!request.signal.aborted||request.signal.reason==='route-timeout'))stats.textContent='A rota não pôde ser calculada agora. Use o Google Maps ou tente outra origem.';
  }finally{clearTimeout(timeout);state.request=null;state.busy=false;state.button.disabled=false;}
 }
-$('#example-route').onclick=()=>openMap('route',demoPlace,undefined,[-2.5295,-44.3016]);
+$('#example-route').onclick=()=>show(demo.id);
 render();
 window.addEventListener('load',()=>syncBoard(visible(missions,filter)),{once:true});
 function siteLink(fragment){return location.origin+location.pathname+fragment;}

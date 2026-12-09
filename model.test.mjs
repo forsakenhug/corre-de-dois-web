@@ -88,3 +88,16 @@ test('reply is bound to a mission; terminal or foreign updates never apply',()=>
  assert.equal(replyAllowed({...m,incoming:true},r),false);
  assert.equal(readReply(replyFragment({sourceId:missionId,token,status:'pending'})),null);
 });
+
+import {glyph,userMissions} from './docs/mission-icons.mjs';
+test('mission dashboard removes old tutorial data and preserves user missions',()=>{
+ assert.deepEqual(userMissions(null),[]);
+ const real={id:'mine',title:'Buscar café',destination:null};
+ assert.deepEqual(userMissions([{id:'example',demo:true},real,null]),[real]);
+});
+test('every usable map category has distinctive, controlled achromatic SVG geometry',()=>{
+ const icons=['coffee','errand','surprise','other'].map(glyph);
+ assert.equal(new Set(icons).size,4);
+ assert.ok(icons.every(svg=>svg.includes('viewBox="0 0 24 24"')));
+ assert.equal(glyph('<img onerror>'),glyph('other'));
+});

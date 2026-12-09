@@ -4,7 +4,7 @@ Transforme um pedido do dia a dia em uma missão. Crie, compartilhe, abra a rota
 
 ## Usar
 
-1. Crie uma missão com um título e o apelido de quem vai receber. Acrescente um lugar no mapa, se necessário.
+1. O painel começa vazio. Crie uma missão com um título e o apelido de quem vai receber. Acrescente um lugar no mapa, se necessário.
 2. Envie pelo WhatsApp ou copie o link. A pessoa pode abrir o site, aceitar, recusar ou concluir.
 3. Quem recebeu compartilha o link da resposta. Abra no mesmo navegador onde criou a missão e confirme a atualização.
 
