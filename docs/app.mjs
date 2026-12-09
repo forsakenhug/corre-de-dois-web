@@ -1,9 +1,12 @@
-import {missionFragment,readMission,replyFragment,readReply,replyAllowed} from './share.mjs';
+import {missionFragment,readMission,replyFragment,readReply,replyAllowed,isShareFragment} from './share.mjs?v=invites-1';
 import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
-import {mapOptions,setZoomRail} from './map-controls.mjs?v=map-controls-1';
+import {mapOptions,setZoomRail} from './map-controls.mjs?v=invites-1';
 import {coastalLayer} from './map-tiles.mjs?v=map-controls-1';
-import {makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
-import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs';
+import {makeMission,advance,statusText,visible,route} from './model.mjs';
+import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs?v=invites-1';
+import {locale,tr,applyLanguage} from './i18n.mjs?v=invites-1';
+applyLanguage();
+const tx=(key,params)=>tr(key,params);
 const $=s=>document.querySelector(s);
 let destination=null;
 const storageKey='corre-de-dois:v1';
@@ -12,17 +15,17 @@ let boardTiles, useRelief=true;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 try{useRelief=localStorage.getItem('corre-de-dois:map-flat')!=='1';}catch{}
 const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
-const demo={...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
+const demo={...makeMission({title:tr('Traga um café gelado'),person:'Lia',kind:'coffee',detail:tr('Sem açúcar, por favor.'),reward:tr('Você escolhe o filme.')},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
 try {
   const saved=JSON.parse(localStorage.getItem(storageKey));
   missions=userMissions(saved);
 } catch {}
-function remember(){try{localStorage.setItem(storageKey,JSON.stringify(missions));return true;}catch{tell('O navegador não permitiu salvar. As missões ficam só nesta sessão.');return false;}}
+function remember(){try{localStorage.setItem(storageKey,JSON.stringify(missions));return true;}catch{tell(tr('O navegador não permitiu salvar. As missões ficam só nesta sessão.'));return false;}}
 function tell(message){
  const active=[...document.querySelectorAll('dialog[open]')].at(-1);
  let toast=$('#toast');
- if(active){toast=active.querySelector('.dialog-toast')??el('div','','dialog-toast');toast.setAttribute('role','status');if(!toast.isConnected)active.append(toast);}
- clearTimeout(timer);toast.textContent=message;timer=setTimeout(()=>{toast.textContent='';},4200);
+ if(active){toast=active.querySelector('.dialog-toast')??el('div',tr(''),'dialog-toast');toast.setAttribute('role','status');if(!toast.isConnected)active.append(toast);}
+ clearTimeout(timer);toast.textContent=message;timer=setTimeout(()=>{toast.textContent=tr('');},4200);
 }
 const el=(tag,text,cls)=>{
  const node=document.createElement(tag);
@@ -39,7 +42,7 @@ function link(text,url,cls){
 function close(id){$('#'+id).close();}
 function render(){
  const rows=visible(missions,filter);
- $('#count').textContent=rows.length===1?'1 missão':rows.length+' missões';
+ $('#count').textContent=rows.length===1?tr('1 missão'):tx('{count} missões',{count:rows.length});
  $('#list').replaceChildren();
  $('#pins').replaceChildren();
  const points=[[33,42],[57,33],[28,72],[51,59],[20,52],[61,47]];
@@ -47,19 +50,19 @@ function render(){
   const card=btn(null,'card',()=>show(m.id));
   const symbol=icon(m.kind,'glyph');
   const copy=el('span',null);
-  copy.append(el('strong',m.title),el('span',m.demo?'Exemplo · '+m.person:'Para '+m.person,'sub'));
-  card.append(symbol,copy,el('span',statusText[m.status],'flag'));$('#list').append(card);
+  copy.append(el('strong',m.title),el('span',m.demo?'Exemplo · '+m.person:tx('Para {person}',{person:m.person}),'sub'));
+  card.append(symbol,copy,el('span',tr(statusText[m.status]),'flag'));$('#list').append(card);
  });
  if(!rows.length){
    const blank=el('div',null,'empty-panel');
    if(!missions.length){
-    blank.append(icon('other','empty-symbol'),el('strong','Nenhuma missão por aqui'),el('p','As missões que você criar ou receber aparecem aqui.'),btn('Criar primeira missão','primary',()=>$('#editor').showModal()));
-   }else blank.append(el('p','Nenhuma missão neste filtro.','empty'));
+    blank.append(icon('other','empty-symbol'),el('strong',tr('Nenhuma missão por aqui')),el('p',tr('As missões que você criar ou receber aparecem aqui.')),btn(tr('Criar primeira missão'),'primary',()=>$('#editor').showModal()));
+   }else blank.append(el('p',tr('Nenhuma missão neste filtro.'),'empty'));
    $('#list').append(blank);
  }
  if(!window.L)rows.slice(0,points.length).forEach((m,i)=>{
   const pin=btn(null,'pin',()=>show(m.id));pin.append(icon(m.kind));
-  pin.setAttribute('aria-label','Abrir missão: '+m.title);
+  pin.setAttribute('aria-label',tx('Abrir missão: {title}',{title:m.title}));
   pin.style.left=points[i][0]+'%';pin.style.top=points[i][1]+'%';$('#pins').append(pin);
  });
  syncBoard(rows);
@@ -69,34 +72,34 @@ function show(id){
  const m=id===demo.id?demo:missions.find(x=>x.id===id);if(!m)return;
  const d=$('#detail');d.replaceChildren();d.className='details mission-sheet';
  const head=el('div',null,'dialog-head');
- const x=btn('×','close',()=>close('mission'));x.setAttribute('aria-label','Fechar');
+ const x=btn(tr('×'),'close',()=>close('mission'));x.setAttribute('aria-label',tr('Fechar'));
  const heading=el('div',null,'mission-heading');
- heading.append(el('span',m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'SUA MISSÃO','mission-kicker'),el('h2',m.title));
+ heading.append(el('span',tr(m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'SUA MISSÃO'),'mission-kicker'),el('h2',m.title));
  head.append(icon(m.kind,'mission-emblem'),heading,x);d.append(head);
- d.append(el('p','Para '+m.person+' · '+(categoryNames[m.kind]??'Outra')+' · '+statusText[m.status],'mission-meta'));
+ d.append(el('p',tx('Para {person}',{person:m.person})+' · '+(tr(categoryNames[m.kind]??'Outra'))+' · '+tr(statusText[m.status]),'mission-meta'));
  if(m.detail)d.append(el('p',m.detail));
  if(m.reward){const reward=el('p',null,'mission-reward');reward.append(icon('heart'),el('span',m.reward));d.append(reward);}
  if(m.location){
-   d.append(el('p','Destino: '+m.location));
-   if(m.destination)d.append(btn(m.demo?'Testar rota de carro':'Abrir GPS','light',()=>{close('mission');openMap('route',m.destination,()=>show(id),m.demo?[-2.5295,-44.3016]:null,m.kind);}));
-   else d.append(link('Ver destino no Google Maps',route(m.location)));
+   d.append(el('p',tx('Destino: {place}',{place:m.location})));
+   if(m.destination)d.append(btn(tr(m.demo?'Testar rota de carro':'Abrir GPS'),'light',()=>{close('mission');openMap('route',m.destination,()=>show(id),m.demo?[-2.5295,-44.3016]:null,m.kind);}));
+   else d.append(link(tr('Ver destino no Google Maps'),route(m.location)));
  }
  const outgoing=el('div',null,'actions');
  if(!m.incoming&&!m.demo){
   if(!m.token){m.token=crypto.randomUUID();remember();}
-  const url=siteLink(missionFragment(m)), message=outbound(m)+'\n\nAbra a missão: '+url;
-  outgoing.append(link('Enviar missão pelo WhatsApp','https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
+  const url=siteLink(missionFragment(m)), message=outbound(m)+'\n\n'+tr('Abra a missão:')+' '+url;
+  outgoing.append(link(tr('Enviar missão pelo WhatsApp'),'https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
     copyButton('Copiar link da missão',url,d));d.append(outgoing);
-  d.append(el('p','O link inclui a missão e o destino. Envie só a quem você quer convidar.','nav-note'));
+  d.append(el('p',tr('O link inclui a missão e o destino. Envie só a quem você quer convidar.'),'nav-note'));
  }else if(m.incoming&&m.status!=='pending'){
-  const answer=siteLink(replyFragment(m)), message=statusText[m.status]+': '+m.title+'\n\n'+answer;
-  outgoing.append(link('Devolver resposta pelo WhatsApp','https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
+  const answer=siteLink(replyFragment(m)), message=tr(statusText[m.status])+': '+m.title+'\n\n'+answer;
+  outgoing.append(link(tr('Devolver resposta pelo WhatsApp'),'https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
     copyButton('Copiar link da resposta',answer,d));d.append(outgoing);
-  d.append(el('p','Para atualizar o painel de quem enviou, devolva a resposta pelo link.','nav-note'));
+  d.append(el('p',tr('Para atualizar o painel de quem enviou, devolva a resposta pelo link.'),'nav-note'));
  }
  const steps=el('div',null,'actions');
  const allowed={pending:[['accept','Marcar como aceita'],['decline','Marcar como recusada']],accepted:[['complete','Marcar como concluída'],['decline','Marcar como recusada']]};
- for(const [action,label] of m.demo?[]:(allowed[m.status]??[]))steps.append(btn(m.incoming?({accept:'Aceitar missão',decline:'Recusar missão',complete:'Concluir missão'})[action]:label,action==='decline'?'ghost':'light',()=>{
+ for(const [action,label] of m.demo?[]:(allowed[m.status]??[]))steps.append(btn(tr(m.incoming?({accept:'Aceitar missão',decline:'Recusar missão',complete:'Concluir missão'})[action]:label),action==='decline'?'ghost':'light',()=>{
   m.status=advance(m.status,action);remember();render();show(id);d.querySelector('.close').focus();
  }));
  if(steps.childElementCount)d.append(steps);
@@ -105,7 +108,7 @@ function show(id){
 const kindSelect=$('#form select[name=kind]');
 function paintKind(){
  const k=kindSelect.value;
- $('#kind-preview').replaceChildren(icon(k),el('span',(categoryNames[k]??'Outra')+' · símbolo no mapa'));
+ $('#kind-preview').replaceChildren(icon(k),el('span',(tr(categoryNames[k]??'Outra'))+' · '+tr('símbolo no mapa')));
 }
 kindSelect.onchange=paintKind;paintKind();
 $('#add').onclick=()=>$('#editor').showModal();
@@ -116,26 +119,28 @@ $('#form').onsubmit=e=>{
    const m=makeMission({...Object.fromEntries(new FormData(e.target)),location:destination?.label},crypto.randomUUID());
    if(destination)m.destination=destination;
    m.token=crypto.randomUUID();
-   missions.unshift(m);const saved=remember();e.target.reset();paintKind();destination=null;$('#places').replaceChildren();$('#picked').textContent='Nenhum destino escolhido.';close('editor');filter='open';render();show(m.id);if(saved)tell('Missão criada.');
- }catch(error){tell(error.message);}
+   missions.unshift(m);const saved=remember();e.target.reset();paintKind();destination=null;$('#places').replaceChildren();$('#picked').textContent=tr('Nenhum destino escolhido.');close('editor');filter='open';render();show(m.id);if(saved)tell(tr('Missão criada.'));
+ }catch(error){tell(tr(error.message));}
 };
 document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
 function outbound(m){
- return shareText({...m,location:''}).replace('Topa? Abra a missão para responder.',(m.destination?'Destino: '+m.destination.label+'\n'+navUrl(m.destination)+'\n\n':m.location?'Destino: '+m.location+'\n'+route(m.location)+'\n\n':'')+'Topa? Abra a missão para responder.');
+ return [tr('✦ NOVA MISSÃO'),m.title,tx('Para {person}',{person:m.person}),m.detail,
+  m.location?tx('Destino: {place}',{place:m.destination?.label??m.location}):'',
+  m.reward?tx('Recompensa: {reward}',{reward:m.reward}):''].filter(Boolean).join('\n');
 }
 function pick(value){
  destination=value;
- $('#picked').textContent='Destino: '+destination.label;
+ $('#picked').textContent=tx('Destino: {place}',{place:destination.label});
  $('#places').replaceChildren();
 }
 $('#search-place').onclick=async()=>{
  const b=$('#search-place'),out=$('#places');
- b.disabled=true;out.textContent='Buscando no OpenStreetMap…';
+ b.disabled=true;out.textContent=tr('Buscando no OpenStreetMap…');
  try{
   const places=await findPlaces($('#place-query').value);
   out.replaceChildren(...places.map(p=>btn(p.label,'ghost',()=>pick(p))));
-  if(!places.length)out.textContent='Nenhum resultado. Inclua a cidade ou marque o ponto no mapa.';
- }catch(e){out.textContent=e.message;}
+  if(!places.length)out.textContent=tr('Nenhum resultado. Inclua a cidade ou marque o ponto no mapa.');
+ }catch(e){out.textContent=tr(e.message);}
  finally{b.disabled=false;}
 };
 $('#place-query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#search-place').click();}});
@@ -165,9 +170,9 @@ function highlightMission(m){
  frame.hidden=false;
  const action=btn(null,'map-callout',()=>show(m.id));
  const copy=el('span',null,'map-callout-copy');
- copy.append(el('span',m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'MISSÃO MARCADA','map-callout-tag'),el('strong',m.title));
+ copy.append(el('span',tr(m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'MISSÃO MARCADA'),'map-callout-tag'),el('strong',m.title));
  if(m.detail||m.destination?.label)copy.append(el('span',m.detail||m.destination.label,'map-callout-location'));
- action.append(icon(m.kind,'map-callout-icon'),copy,el('span','Ver missão','map-callout-open'));frame.append(action);
+ action.append(icon(m.kind,'map-callout-icon'),copy,el('span',tr('Ver missão'),'map-callout-open'));frame.append(action);
 }
 function clearRoute(state){
  state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;if(state.fit)state.fit.hidden=true;
@@ -176,8 +181,8 @@ function clearRoute(state){
 function syncBoard(rows){
  const info=$('#mapmsg');
  if(!window.L){
-   $('#map-source').textContent='Ilustração • mapa real indisponível';
-   info.textContent='Abra uma missão na lista.';
+   $('#map-source').textContent=tr('Ilustração • mapa real indisponível');
+   info.textContent=tr('Abra uma missão na lista.');
    return;
  }
  if(!boardMap){
@@ -186,16 +191,16 @@ function syncBoard(rows){
   const view=boardTiles=tileLayer(false);
   L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(boardMap);
   trackTiles(view,$('#board-map').parentElement,$('#map-source'));view.addTo(boardMap);
-  setZoomRail(boardMap,$('#atlas-zoom'),$('#atlas-zoom-value'));
-  L.control.zoom({position:'bottomright',zoomInTitle:'Aproximar',zoomOutTitle:'Afastar'}).addTo(boardMap);
+  setZoomRail(boardMap,$('#atlas-zoom'),$('#atlas-zoom-value'),locale,tr);
+  L.control.zoom({position:'bottomright',zoomInTitle:tr('Aproximar'),zoomOutTitle:tr('Afastar')}).addTo(boardMap);
   boardPins=L.layerGroup().addTo(boardMap);
   $('#board-map').closest('.map').classList.add('has-streets');
-  $('#map-source').textContent='Ruas e destinos reais';
+  $('#map-source').textContent=tr('Ruas e destinos reais');
  }
  boardPins.clearLayers();
  const placed=rows.filter(m=>safePlace(m.destination)&&(!atlas?.open||atlasMatch(m,atlasFilter)));
  const points=placed.map(m=>{
-  const title='Destacar missão: '+m.title;
+  const title=tx('Destacar missão: {title}',{title:m.title});
   const marker=L.marker(m.destination.point,{icon:pinIcon(m.kind),title,alt:title}).addTo(boardPins);
   marker.on('click',()=>focusMapMission(m));
   return m.destination.point;
@@ -209,7 +214,7 @@ function syncBoard(rows){
  refreshAtlasLayers();
  highlightMission(placed.find(m=>m.id===focusedMission)??placed[0]);
  if(atlas.open)renderAtlasIndex(placed);
- info.textContent=points.length?'Toque num pino para trocar a missão em destaque.':'Adicione um destino à missão para aparecer no mapa.';
+ info.textContent=tr(points.length?'Toque num pino para trocar a missão em destaque.':'Adicione um destino à missão para aparecer no mapa.');
 }
 function focusMapMission(m){
  highlightMission(m);
@@ -229,104 +234,111 @@ function tileLayer(routing){
 function trackTiles(tiles,host,caption){
  let failed=false,attempted=false,completed=false;
  const notice=el('div',null,'map-health');notice.hidden=true;
- const copy=el('span','Carregando ruas…');copy.setAttribute('role','status');
- const retry=btn('Tentar novamente','ghost',()=>{completed=false;failed=false;tiles.redraw();});
+ const copy=el('span',tr('Carregando ruas…'));copy.setAttribute('role','status');
+ const retry=btn(tr('Tentar novamente'),'ghost',()=>{completed=false;failed=false;tiles.redraw();});
  retry.hidden=true;notice.append(copy,retry);host.append(notice);
- const state=()=>{notice.hidden=completed&&!failed;retry.hidden=!failed;copy.textContent=failed?'Parte do mapa não carregou.':'Carregando ruas…';
-  if(caption)caption.textContent=failed?'Ruas parcialmente indisponíveis':'Ruas e destinos reais';};
+ const state=()=>{notice.hidden=completed&&!failed;retry.hidden=!failed;copy.textContent=tr(failed?'Parte do mapa não carregou.':'Carregando ruas…');
+  if(caption)caption.textContent=tr(failed?'Ruas parcialmente indisponíveis':'Ruas e destinos reais');};
  tiles.on('loading',()=>{failed=false;attempted=true;if(!completed)state();});
  tiles.on('tileerror',()=>{failed=true;if(attempted)state();});
  tiles.on('load',()=>{completed=true;state();});
  notice.hidden=false;
 }
 function interestText(state){
- return state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.';
+ return tr(state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.');
 }
-function openMap(mode,place,after,demoOrigin,kind='other'){
+function openMap(mode,place,after,demoOrigin,kind='other',received=null){
  if(dlg.open)return;
  const state={mode,place,after,profile:'car',watch:null,pos:null,marker:null,line:[],lastResult:null};
- nav=state;actions.replaceChildren();guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
- note.textContent='';
- $('#nav-title').textContent=mode==='pick'?'Marque o destino':place.label;
+ nav=state;actions.replaceChildren();
+ dlg.classList.toggle('received-view',Boolean(received));
+ const delivery=$('#nav-received');delivery.hidden=!received;delivery.replaceChildren();
+ if(received){
+  delivery.append(el('span',tx('Uma missão para {person}',{person:received.person})),btn(tr('Ver detalhes da missão'),'light',()=>dlg.close()));
+ }
+ guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
+ note.textContent=tr('');
+ $('#nav-title').textContent=received?received.title:mode==='pick'?tr('Marque o destino'):place.label;
  stats.textContent=interestText(state);
  $('#route-ribbon').hidden=mode!=='route';
  $('#route-symbol').replaceChildren(icon(kind));
- $('#route-head').textContent='DESTINO MARCADO';
+ $('#route-head').textContent=tr('DESTINO MARCADO');
  $('#route-sub').textContent=place?.label??'';
  dlg.showModal();
  if(mode==='route'){
-   const fallback=link('Google Maps',navUrl(place),'ghost outside');actions.append(fallback);state.fallback=fallback;
+   const fallback=link(tr('Google Maps'),navUrl(place),'ghost outside');actions.append(fallback);state.fallback=fallback;
  }
- if(!window.L){stats.textContent='Mapa indisponível neste navegador.';return;}
+ if(!window.L){stats.textContent=tr('Mapa indisponível neste navegador.');return;}
  const starting=place?.point??city;
- const map=L.map('live-map',mapOptions(reducedMotion,true)).setView(starting,place?16:14);state.map=map;
+ const map=L.map('live-map',{...mapOptions(reducedMotion,true),zoomControl:false}).setView(starting,place?16:14);state.map=map;
+ L.control.zoom({zoomInTitle:tr('Aproximar'),zoomOutTitle:tr('Afastar')}).addTo(map);
  const tiles=tileLayer(mode==='route');state.tiles=tiles;
  L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(map);
  $('#navigator .map-health')?.remove();
  trackTiles(tiles,$('#live-map').parentElement);tiles.addTo(map);
- const fit=btn('Enquadrar rota','ghost',()=>fitRoute(state));fit.classList.add('route-fit');fit.hidden=true;actions.append(fit);state.fit=fit;
+ const fit=btn(tr('Enquadrar rota'),'ghost',()=>fitRoute(state));fit.classList.add('route-fit');fit.hidden=true;actions.append(fit);state.fit=fit;
  const marker=(point)=>{
   if(state.marker)state.marker.setLatLng(point);
-  else state.marker=L.marker(point,{icon:pinIcon(kind),alt:'Destino',keyboard:false}).addTo(map);
+  else state.marker=L.marker(point,{icon:pinIcon(kind),alt:tr('Destino'),keyboard:false}).addTo(map);
  };
  if(place)marker(place.point);
  if(mode==='pick'){
   const assign=pt=>{
-    state.place=safePlace({label:$('#place-query').value.trim()||'Ponto marcado no mapa',point:[pt.lat,pt.lng]});
-    marker(state.place.point);stats.textContent='Ponto escolhido. Confirme para usar na missão.';confirm.disabled=false;
+    state.place=safePlace({label:$('#place-query').value.trim()||tr('Ponto marcado no mapa'),point:[pt.lat,pt.lng]});
+    marker(state.place.point);stats.textContent=tr('Ponto escolhido. Confirme para usar na missão.');confirm.disabled=false;
   };
-  const center=btn('Marcar centro do mapa','ghost',()=>assign(map.getCenter()));
-  const confirm=btn('Usar este ponto','primary',()=>{if(state.place){pick(state.place);dlg.close();}});
+  const center=btn(tr('Marcar centro do mapa'),'ghost',()=>assign(map.getCenter()));
+  const confirm=btn(tr('Usar este ponto'),'primary',()=>{if(state.place){pick(state.place);dlg.close();}});
   confirm.disabled=!place;
   map.on('click',e=>assign(e.latlng));
   actions.append(center,confirm);return;
  }
- const select=el('select',null);select.setAttribute('aria-label','Meio de transporte');
+ const select=el('select',null);select.setAttribute('aria-label',tr('Meio de transporte'));
  for(const [value,name] of [['car','De carro'],['foot','A pé']]){
-   const option=el('option',name);option.value=value;select.append(option);
+   const option=el('option',tr(name));option.value=value;select.append(option);
  }
  select.className='nav-mode';select.onchange=()=>{
    state.profile=select.value;state.fallback.href=navUrl(place,state.profile);
-   state.request?.abort();clearRoute(state);$('#route-head').textContent='DESTINO MARCADO';$('#route-sub').textContent=place.label;
-   if(state.pos)stats.textContent='Meio alterado. Toque em “Recalcular rota”.';
+   state.request?.abort();clearRoute(state);$('#route-head').textContent=tr('DESTINO MARCADO');$('#route-sub').textContent=place.label;
+   if(state.pos)stats.textContent=tr('Meio alterado. Toque em “Recalcular rota”.');
  };
- const run=btn('Usar minha localização','primary',()=>gpsStart(state));state.button=run;
- const start=btn('Escolher saída no mapa','ghost',()=>{
+ const run=btn(tr('Usar minha localização'),'primary',()=>gpsStart(state));state.button=run;
+ const start=btn(tr('Escolher saída no mapa'),'ghost',()=>{
    if(state.watch!=null){navigator.geolocation.clearWatch(state.watch);state.watch=null;}
    state.request?.abort();clearRoute(state);state.origin?.remove();state.origin=null;
-   state.pos=null;state.gpsToken=null;state.button.textContent='Usar minha localização';
-   stats.textContent='Toque no ponto de saída no mapa.';state.manual=true;
+   state.pos=null;state.gpsToken=null;state.button.textContent=tr('Usar minha localização');
+   stats.textContent=tr('Toque no ponto de saída no mapa.');state.manual=true;
  });
  map.on('click',event=>{
    if(!state.manual)return;state.manual=false;
    setOrigin(state,[event.latlng.lat,event.latlng.lng]);
-   state.button.textContent='Recalcular rota';calculate(state);
+   state.button.textContent=tr('Recalcular rota');calculate(state);
  });
- note.textContent='Seu parceiro não recebe sua localização. Para calcular o trajeto, a origem e o destino são enviados ao serviço de rotas FOSSGIS. O ponto acompanha você enquanto esta tela fica aberta.';
+ note.textContent=tr('Seu parceiro não recebe sua localização. Para calcular o trajeto, a origem e o destino são enviados ao serviço de rotas FOSSGIS. O ponto acompanha você enquanto esta tela fica aberta.');
  actions.prepend(select,run,start);
- if(demoOrigin){setOrigin(state,demoOrigin);state.button.textContent='Recalcular rota';calculate(state);}
+ if(demoOrigin){setOrigin(state,demoOrigin);state.button.textContent=tr('Recalcular rota');calculate(state);}
 }
 function setOrigin(state,point){
  if(!validPoint(point))return;
  state.pos=point;
  if(state.origin)state.origin.setLatLng(point);
- else state.origin=L.marker(point,{icon:pinIcon('●',true),alt:'Ponto de partida',keyboard:false}).addTo(state.map);
+ else state.origin=L.marker(point,{icon:pinIcon('●',true),alt:tr('Ponto de partida'),keyboard:false}).addTo(state.map);
 }
 function gpsStart(state){
  if(state.pos){calculate(state);return;}
- if(!navigator.geolocation){stats.textContent='GPS indisponível. Escolha uma saída no mapa.';return;}
+ if(!navigator.geolocation){stats.textContent=tr('GPS indisponível. Escolha uma saída no mapa.');return;}
  state.manual=false;
  if(state.watch!=null)navigator.geolocation.clearWatch(state.watch);
  const token={};state.gpsToken=token;
- stats.textContent='Aguardando permissão e sinal do GPS…';
+ stats.textContent=tr('Aguardando permissão e sinal do GPS…');
  state.watch=navigator.geolocation.watchPosition(position=>{
   if(nav!==state||state.gpsToken!==token)return;
   const first=!state.pos;setOrigin(state,[position.coords.latitude,position.coords.longitude]);
   if(Number.isFinite(position.coords.heading))state.origin?.getElement()?.style.setProperty('--heading',position.coords.heading+'deg');
-  if(first){state.button.textContent='Recalcular rota';calculate(state);}
+  if(first){state.button.textContent=tr('Recalcular rota');calculate(state);}
  },()=>{
   if(nav!==state||state.gpsToken!==token)return;
-  stats.textContent='Não consegui acessar o GPS. Escolha a saída no mapa ou use o Google Maps.';
+  stats.textContent=tr('Não consegui acessar o GPS. Escolha a saída no mapa ou use o Google Maps.');
  },{enableHighAccuracy:true,maximumAge:4000,timeout:12000});
 }
 function fitRoute(state,animate=!reducedMotion){
@@ -335,9 +347,9 @@ function fitRoute(state,animate=!reducedMotion){
 }
 async function calculate(state){
  if(state.busy||!state.pos)return;
- if(Date.now()-lastRoute<1200){stats.textContent='Aguarde um instante para recalcular.';return;}
+ if(Date.now()-lastRoute<1200){stats.textContent=tr('Aguarde um instante para recalcular.');return;}
  lastRoute=Date.now();state.busy=true;state.button.disabled=true;
- stats.textContent='Calculando pelas ruas…';
+ stats.textContent=tr('Calculando pelas ruas…');
  const profile=state.profile;const origin=state.pos;const request=new AbortController();state.request=request;
  const timeout=setTimeout(()=>request.abort('route-timeout'),11000);
  try{
@@ -354,21 +366,22 @@ async function calculate(state){
   if(!state.watch)state.origin?.setLatLng(result.origin.point);
   state.line.push(L.circleMarker(result.arrival.point,{radius:5,color:'#fff5fd',fillColor:'#f278b4',fillOpacity:1,weight:2,interactive:false}).addTo(state.map));
   
-  const distance=result.distance<1000?Math.round(result.distance)+' m':(result.distance/1000).toFixed(1).replace('.',',')+' km';
+  const distance=result.distance<1000?Math.round(result.distance)+' m':(result.distance/1000).toLocaleString(locale,{minimumFractionDigits:1,maximumFractionDigits:1})+' km';
+  const minutes=Math.max(1,Math.round(result.duration/60));
   const ride=profile==='car'?'De carro':'A pé';
   const gap=result.arrival.offset??0;
-  const arrivalNote=gap>25?' A rota termina na via, a '+Math.round(gap)+' m do pino em linha reta.':'';
+  const arrivalNote=gap>25?' '+tx('A rota termina na via, a {gap} m do pino em linha reta.',{gap:Math.round(gap)}):'';
   state.lastResult=result;
   fitRoute(state,false);state.fit.hidden=false;
-  stats.textContent=ride+' · '+distance+' · '+Math.max(1,Math.round(result.duration/60))+' min estimados.'+arrivalNote;
-  $('#route-head').textContent=profile==='car'?'ROTA DE CARRO':'ROTA A PÉ';
-  $('#route-sub').textContent=distance+' • '+Math.max(1,Math.round(result.duration/60))+' min';
+  stats.textContent=tx('{ride} · {distance} · {minutes} min estimados.',{ride:tr(ride),distance,minutes})+arrivalNote;
+  $('#route-head').textContent=tr(profile==='car'?'ROTA DE CARRO':'ROTA A PÉ');
+  $('#route-sub').textContent=tx('{distance} · {minutes} min',{distance,minutes});
   if(result.steps.length){
-   streetSteps.append(...result.steps.filter(step=>step.type!=='arrive').map(step=>el('li',describeStep(step))));
+   streetSteps.append(...result.steps.filter(step=>step.type!=='arrive').map(step=>el('li',describeStep(step,tr))));
    guide.hidden=false;
   }
  }catch{
-  if(nav===state&&(!request.signal.aborted||request.signal.reason==='route-timeout'))stats.textContent='A rota não pôde ser calculada agora. Use o Google Maps ou tente outra origem.';
+  if(nav===state&&(!request.signal.aborted||request.signal.reason==='route-timeout'))stats.textContent=tr('A rota não pôde ser calculada agora. Use o Google Maps ou tente outra origem.');
  }finally{clearTimeout(timeout);state.request=null;state.busy=false;state.button.disabled=false;}
 }
 $('#example-route').onclick=()=>show(demo.id);
@@ -395,8 +408,8 @@ function refreshAtlasLayers(){
  if(!boardMap||!window.L)return;
  if(!extras)extras=L.layerGroup().addTo(boardMap);else extras.clearLayers();
  const add=(point,kind,name)=>L.marker(point,{icon:pinIcon(kind),title:name,alt:name,keyboard:false,zIndexOffset:200}).addTo(extras);
- if(waypoint)add(waypoint.point,'direction','Destino GPS');
- if(atlasFilter==='all'||!atlas.open||atlasFilter==='personal')for(const p of personalPins)add(p.point,'star','Marcador pessoal');
+ if(waypoint)add(waypoint.point,'direction',tr('Destino GPS'));
+ if(atlasFilter==='all'||!atlas.open||atlasFilter==='personal')for(const p of personalPins)add(p.point,'star',tr('Marcador pessoal'));
 }
 function persistPins(){
  try{localStorage.setItem(markerStorage,JSON.stringify(personalPins));return true;}
@@ -404,15 +417,15 @@ function persistPins(){
 }
 function renderAtlasIndex(placed){
  const index=$('#atlas-index');index.replaceChildren();
- if(!placed.length&&!(atlasFilter==='personal'||atlasFilter==='all'))index.append(el('p','Nenhuma missão com destino nesta categoria.'));
- if(atlasFilter==='all'&&!placed.length&&!personalPins.length)index.append(el('p','Sem missões com destino. Use a mira para marcar um ponto.'));
+ if(!placed.length&&!(atlasFilter==='personal'||atlasFilter==='all'))index.append(el('p',tr('Nenhuma missão com destino nesta categoria.')));
+ if(atlasFilter==='all'&&!placed.length&&!personalPins.length)index.append(el('p',tr('Sem missões com destino. Use a mira para marcar um ponto.')));
  for(const m of placed){
   const item=btn(null,'atlas-index-row',()=>focusMapMission(m));
   item.setAttribute('aria-pressed',String(m.id===focusedMission));item.append(icon(m.kind),el('span',m.title));
   index.append(item);
  }
  if(atlasFilter==='all'||atlasFilter==='personal'){
-  if(atlasFilter==='personal'&&!personalPins.length)index.append(el('p','Nenhum marcador pessoal.'));
+  if(atlasFilter==='personal'&&!personalPins.length)index.append(el('p',tr('Nenhum marcador pessoal.')));
   for(const p of personalPins){
    const item=el('div',null,'atlas-personal');
    const focus=btn(null,'atlas-index-row',()=>{
@@ -420,13 +433,13 @@ function renderAtlasIndex(placed){
     showAtlasPanel(false);if(atlasPanelToggle.offsetWidth)atlasPanelToggle.focus();
    });
    focus.append(icon('star'),el('span',p.label));
-   const remove=btn('×','ghost',()=>{
-    personalPins=personalPins.filter(x=>x.id!==p.id);persistPins();syncBoard(visible(missions,filter));$('#atlas-pin').focus();atlasLive.textContent='Marcador removido.';
+   const remove=btn(tr('×'),'ghost',()=>{
+    personalPins=personalPins.filter(x=>x.id!==p.id);persistPins();syncBoard(visible(missions,filter));$('#atlas-pin').focus();atlasLive.textContent=tr('Marcador removido.');
    });
-   remove.setAttribute('aria-label','Remover '+p.label);item.append(focus,remove);index.append(item);
+   remove.setAttribute('aria-label',tx('Remover {place}',{place:p.label}));item.append(focus,remove);index.append(item);
   }
  }
- $('#atlas-route').hidden=!waypoint;$('#atlas-clear').hidden=!waypoint;$('#atlas-waypoint').textContent=waypoint?'Trocar destino':'Definir destino';
+ $('#atlas-route').hidden=!waypoint;$('#atlas-clear').hidden=!waypoint;$('#atlas-waypoint').textContent=waypoint?tr('Trocar destino'):tr('Definir destino');
 }
 function drawAtlasFilters(){
  const filters=$('#atlas-filters');filters.replaceChildren();
@@ -434,27 +447,27 @@ function drawAtlasFilters(){
   const b=btn(null,'ghost',()=>{atlasFilter=kind;drawAtlasFilters();syncBoard(visible(missions,filter));$('#atlas-filters').querySelector('[data-active="true"]')?.focus();});
   b.dataset.active=String(atlasFilter===kind);b.setAttribute('aria-pressed',b.dataset.active);
   if(kind!=='all')b.append(icon(kind==='personal'?'star':kind));
-  b.append(el('span',name));filters.append(b);
+  b.append(el('span',tr(name)));filters.append(b);
  }
 }
 const atlasSearch=$('#atlas-search'),atlasResults=$('#atlas-results');
 let searchSequence=0;
 atlasSearch.onsubmit=async event=>{
  event.preventDefault();const turn=++searchSequence,button=$('#atlas-search-submit');
- button.disabled=true;atlasResults.textContent='Buscando locais…';
+ button.disabled=true;atlasResults.textContent=tr('Buscando locais…');
  try{
   const places=await findPlaces($('#atlas-query').value);
   if(turn!==searchSequence||!atlas.open)return;
-  if(!places.length){atlasResults.textContent='Nenhum local encontrado. Tente incluir a cidade.';return;}
+  if(!places.length){atlasResults.textContent=tr('Nenhum local encontrado. Tente incluir a cidade.');return;}
   atlasResults.replaceChildren(...places.map(place=>btn(place.label,'atlas-index-row',()=>{
    searchTarget=place;
    waypoint=place;
    boardMap.setView(place.point,17,{animate:!reducedMotion});
    refreshAtlasLayers();renderAtlasIndex(visible(missions,filter).filter(m=>safePlace(m.destination)&&atlasMatch(m,atlasFilter)));
-   atlasLive.textContent='Destino escolhido: '+place.label;
+   atlasLive.textContent=tx('Destino escolhido: {place}',{place:place.label});
    showAtlasPanel(false);$('#atlas-route').focus();
   })));
- }catch(error){if(turn===searchSequence)atlasResults.textContent=error.message;}
+ }catch(error){if(turn===searchSequence)atlasResults.textContent=tr(error.message);}
  finally{if(turn===searchSequence)button.disabled=false;}
 };
 const reliefToggle=$('#atlas-relief');
@@ -466,7 +479,7 @@ reliefToggle.onclick=()=>{
  try{localStorage.setItem('corre-de-dois:map-flat',useRelief?'0':'1');}catch{}
 };
 $('#open-atlas').onclick=()=>{
- if(!boardMap){tell('O mapa não está disponível neste navegador.');return;}
+ if(!boardMap){tell(tr('O mapa não está disponível neste navegador.'));return;}
  const center=boardMap.getCenter();
  atlasSlot.append(district);atlas.showModal();atlasFilter='all';drawAtlasFilters();
  showAtlasPanel(false);boardMap.scrollWheelZoom.enable();
@@ -485,22 +498,22 @@ $('#atlas-home').onclick=()=>{
  const m=missions.find(x=>x.id===focusedMission);
  boardMap.setView(m?.destination?.point??waypoint?.point??demoPlace.point,15,{animate:false});
  if(m?.destination)highlightMission(m);
- atlasLive.textContent='Mapa recentrado.';
+ atlasLive.textContent=tr('Mapa recentrado.');
 };
 $('#atlas-pin').onclick=()=>{
- if(personalPins.length>=16){atlasLive.textContent='Limite de 16 marcadores. Remova um primeiro.';return;}
+ if(personalPins.length>=16){atlasLive.textContent=tr('Limite de 16 marcadores. Remova um primeiro.');return;}
  const place=pinPoint(),next=personalPins.length+1;
- personalPins.push({...place,id:crypto.randomUUID(),label:place.label==='Ponto no mapa'?'Marcador '+next:place.label});
+ personalPins.push({...place,id:crypto.randomUUID(),label:place.label==='Ponto no mapa'?tx('Marcador {number}',{number:next}):place.label});
  const saved=persistPins();syncBoard(visible(missions,filter));
- atlasLive.textContent=saved?'Marcador salvo neste navegador.':'Marcador salvo apenas nesta sessão.';
+ atlasLive.textContent=tr(saved?'Marcador salvo neste navegador.':'Marcador salvo apenas nesta sessão.');
 };
 $('#atlas-waypoint').onclick=()=>{
- const point=pinPoint();waypoint={...point,label:point.label==='Ponto no mapa'?'Destino no mapa':point.label};
+ const point=pinPoint();waypoint={...point,label:point.label==='Ponto no mapa'?tr('Destino no mapa'):point.label};
  syncBoard(visible(missions,filter));
- atlasLive.textContent='Destino marcado. Abra “Ver rota” para escolher a saída.';
+ atlasLive.textContent=tr('Destino marcado. Abra “Ver rota” para escolher a saída.');
 };
 $('#atlas-route').onclick=()=>{if(waypoint)openMap('route',waypoint,null,null,'direction');};
-$('#atlas-clear').onclick=()=>{waypoint=null;syncBoard(visible(missions,filter));$('#atlas-waypoint').focus();atlasLive.textContent='Destino removido.';};
+$('#atlas-clear').onclick=()=>{waypoint=null;syncBoard(visible(missions,filter));$('#atlas-waypoint').focus();atlasLive.textContent=tr('Destino removido.');};
 atlas.addEventListener('keydown',e=>{
  if(e.target!==boardMap?.getContainer()||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.key==='Enter'){e.preventDefault();$('#atlas-waypoint').click();}
@@ -509,13 +522,13 @@ atlas.addEventListener('keydown',e=>{
 });
 render();
 window.addEventListener('load',()=>syncBoard(visible(missions,filter)),{once:true});
-function siteLink(fragment){return location.origin+location.pathname+fragment;}
+function siteLink(fragment){return location.origin+location.pathname+'?v=1'+fragment;}
 function copyButton(label,value,container){
- const button=btn(label,'ghost',async()=>{
-  try{await navigator.clipboard.writeText(value);button.textContent='Link copiado';}
+ const button=btn(tr(label),'ghost',async()=>{
+  try{await navigator.clipboard.writeText(value);button.textContent=tr('Link copiado');}
   catch{
    let box=container.querySelector('.copy-field');
-   if(!box){box=el('textarea',null,'copy-field');box.readOnly=true;box.rows=3;box.setAttribute('aria-label','Link para copiar');container.append(box);}
+   if(!box){box=el('textarea',null,'copy-field');box.readOnly=true;box.rows=3;box.setAttribute('aria-label',tr('Link para copiar'));container.append(box);}
    box.value=value;box.focus();box.select();
   }
  });
@@ -523,38 +536,43 @@ function copyButton(label,value,container){
 }
 function openFragment(){
  const hash=location.hash;
- if(!hash.startsWith('#missao=')&&!hash.startsWith('#resposta='))return;
+ if(!isShareFragment(hash))return;
  history.replaceState(null,'',location.pathname+location.search);
  const incoming=readMission(hash), reply=readReply(hash);
  if(incoming){
    const id='received-'+incoming.id;
    let m=missions.find(x=>x.id===id&&x.token===incoming.token);
    if(!m){
-    if(missions.some(x=>x.id===id)){tell('Esse link não corresponde à missão recebida.');return;}
+    if(missions.some(x=>x.id===id)){tell(tr('Esse link não corresponde à missão recebida.'));return;}
     const own=missions.find(x=>x.id===incoming.id&&!x.incoming&&x.token===incoming.token);
     if(own){show(own.id);return;}
     m=makeMission({...incoming,location:incoming.destination?.label},id);
     Object.assign(m,{incoming:true,sourceId:incoming.id,token:incoming.token,destination:incoming.destination});
     missions.unshift(m);remember();
    }
-   filter='all';render();show(id);return;
+   filter='all';render();
+   if(m.destination&&window.L){
+    if(dlg.open){show(id);return;}
+    openMap('route',m.destination,()=>show(id),null,m.kind,m);
+   }else show(id);
+   return;
  }
  if(reply){
    const m=missions.find(x=>!x.incoming&&!x.demo&&x.id===reply.id);
-   if(!replyAllowed(m,reply)){tell('Essa resposta não corresponde a uma missão aberta neste navegador.');return;}
+   if(!replyAllowed(m,reply)){tell(tr('Essa resposta não corresponde a uma missão aberta neste navegador.'));return;}
    const body=$('#receipt-detail');body.replaceChildren();
    const head=el('div',null,'dialog-head');
-   const closeButton=btn('×','close',()=>close('receipt'));closeButton.setAttribute('aria-label','Fechar');
+   const closeButton=btn(tr('×'),'close',()=>close('receipt'));closeButton.setAttribute('aria-label',tr('Fechar'));
    head.append(el('h2','Resposta recebida'),closeButton);body.append(head);
-   body.append(el('p',m.title+' · '+statusText[reply.status]));
+   body.append(el('p',m.title+' · '+tr(statusText[reply.status])));
    const controls=el('div',null,'actions');
-   controls.append(btn('Atualizar minha missão','primary',()=>{
+   controls.append(btn(tr('Atualizar minha missão'),'primary',()=>{
     if(!replyAllowed(m,reply))return;
     m.status=reply.status;remember();close('receipt');filter='all';render();show(m.id);
    }));
    body.append(controls);$('#receipt').showModal();return;
  }
- tell('Link de missão inválido ou incompleto.');
+ tell(tr('Link de missão inválido ou incompleto.'));
 }
 openFragment();
 window.addEventListener('hashchange',openFragment);

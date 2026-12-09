@@ -91,7 +91,7 @@ test('reply is bound to a mission; terminal or foreign updates never apply',()=>
  assert.equal(replyAllowed({...m,status:'declined'},r),false);
  assert.equal(replyAllowed({...m,token:'wrong'},r),false);
  assert.equal(replyAllowed({...m,incoming:true},r),false);
- assert.equal(readReply(replyFragment({sourceId:missionId,token,status:'pending'})),null);
+ assert.throws(()=>replyFragment({sourceId:missionId,token,status:'pending'}),/Invalid reply status/);
 });
 
 import {glyph,userMissions} from './docs/mission-icons.mjs';
@@ -120,4 +120,22 @@ test('map controls clamp fractional zoom and avoid hijacking dashboard scroll',(
  assert.equal(live.touchZoom,true);
  assert.equal(accessible.zoomAnimation,false);
  assert.equal(accessible.fadeAnimation,false);
+});
+
+test('compact invite and reply preserve Unicode and remain compatible with old links',()=>{
+ const id='aabbccdd-eeee-4aaa-8bbb-cccc11112222',token='12345678-dead-4eef-abcd-123456789abc';
+ const m={id,token,title:'Café ☕ com João, no fim da tarde',person:'João',kind:'coffee',detail:'Me traz uma tapioca, por favor?',reward:'🎁',destination:{label:'Casa das Tulhas, São Luís',point:[-2.529313,-44.305656]}};
+ const old='#missao='+encodeURIComponent(JSON.stringify({...m,t:token,token:undefined}));
+ const created=missionFragment(m);
+ assert.match(created,/^#m=[\w-]+$/);
+ assert.deepEqual(readMission(created),readMission(old));
+ assert.equal(readMission(created).destination.point[0],m.destination.point[0]);
+ assert.ok(created.length<old.length*.65,{newLength:created.length,oldLength:old.length});
+ const reply=replyFragment({sourceId:id,token,status:'accepted'});
+ const legacy='#resposta='+encodeURIComponent(JSON.stringify({id,t:token,status:'accepted'}));
+ assert.deepEqual(readReply(reply),readReply(legacy));
+ assert.equal(reply.length,47);
+ assert.equal(readMission('#m=abc'),null);
+ assert.equal(readMission(created+'='),null);
+ assert.equal(readReply(reply+'AQ'),null);
 });

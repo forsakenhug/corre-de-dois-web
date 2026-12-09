@@ -10,14 +10,14 @@ export function mapOptions(reducedMotion,immersive=false){
   zoomAnimation:!reducedMotion,fadeAnimation:!reducedMotion,markerZoomAnimation:!reducedMotion
  };
 }
-export function setZoomRail(map,slider,output){
+export function setZoomRail(map,slider,output,locale,tr=text=>text){
  let raf=0;
  function sync(){
   if(raf)return;
   const z=map.getZoom();
   slider.value=z;
-  slider.setAttribute('aria-valuetext','Nível '+z.toLocaleString('pt-BR'));
-  output.textContent=z.toLocaleString('pt-BR');
+  slider.setAttribute('aria-valuetext',tr('Nível {zoom}',{zoom:z.toLocaleString(locale)}));
+  output.textContent=z.toLocaleString(locale);
  }
  slider.min=mapMinZoom;slider.max=mapMaxZoom;slider.step=mapZoomStep;
  slider.addEventListener('input',()=>{

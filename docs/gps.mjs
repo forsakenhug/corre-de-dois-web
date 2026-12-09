@@ -30,14 +30,17 @@ export function decodeRoute(result){
  });
  return {points,distance:best.distance,duration:best.duration,origin:waypoint(result.waypoints?.[0],points[0]),arrival:waypoint(result.waypoints?.[1],points.at(-1)),steps};
 }
-export function describeStep(step){
+export function describeStep(step,tr=text=>text){
  if(!step)return '';
- if(step.type==='depart')return step.name?'Saia pela '+step.name:'Siga pela via indicada';
- if(step.type==='arrive')return 'Chegada pela via';
+ if(step.type==='depart')return step.name?tr('Saia pela {street}').replace('{street}',()=>step.name):tr('Siga pela via indicada');
+ if(step.type==='arrive')return tr('Chegada pela via');
  const d=step.modifier??'';
- const direction=d.includes('left')?'à esquerda':d.includes('right')?'à direita':'';
- const action=step.type==='roundabout'||step.type==='rotary'?'Entre na rotatória':d==='uturn'?'Faça o retorno':step.type==='fork'&&direction?'Mantenha-se '+direction:direction?'Vire '+direction:'Siga em frente';
- return action+(step.name?' · '+step.name:'');
+ let action='Siga em frente';
+ if(step.type==='roundabout'||step.type==='rotary')action='Entre na rotatória';
+ else if(d==='uturn')action='Faça o retorno';
+ else if(step.type==='fork'&&(d.includes('left')||d.includes('right')))action=d.includes('left')?'Mantenha-se à esquerda':'Mantenha-se à direita';
+ else if(d.includes('left')||d.includes('right'))action=d.includes('left')?'Vire à esquerda':'Vire à direita';
+ return tr(action)+(step.name?' · '+step.name:'');
 }
 const cached=new Map();let lastSearch=0;
 export async function findPlaces(query){
