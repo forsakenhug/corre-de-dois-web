@@ -1,0 +1,17 @@
+{
+  "name": "corre-de-dois",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build:tiles": "esbuild src/map-tiles.mjs --bundle --format=esm --minify --legal-comments=inline --outfile=docs/map-tiles.mjs",
+    "test": "node --test model.test.mjs"
+  },
+  "dependencies": {
+    "@mapbox/vector-tile": "3.0.0",
+    "pbf": "5.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

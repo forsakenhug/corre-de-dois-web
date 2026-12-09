@@ -1,0 +1,353 @@
+import {missionFragment,readMission,replyFragment,readReply,replyAllowed} from './share.mjs';
+import {coastalLayer} from './map-tiles.mjs';
+import {kinds,makeMission,advance,statusText,visible,route,shareText} from './model.mjs';
+import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs';
+const $=s=>document.querySelector(s);
+let destination=null;
+const storageKey='corre-de-dois:v1';
+const seeds=[
+  {...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor. A manhã tá pedindo socorro.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true},
+  {...makeMission({title:'Busque a roupa na lavanderia',person:'Rafa',kind:'errand',detail:'Pega a sacola no balcão antes de voltar.'},'demo-laundry'),demo:true},
+  {...makeMission({title:'Deixe um bilhete surpresa',person:'Bia',kind:'surprise',detail:'Pode ser uma piada ruim. Principalmente se for bem ruim.'},'demo-surprise'),demo:true}
+];
+let missions=seeds, filter='open', timer, boardMap, boardPins;
+const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
+seeds[0].destination=demoPlace;seeds[0].location=demoPlace.label;
+try {
+  const saved=JSON.parse(localStorage.getItem(storageKey));
+  if(Array.isArray(saved))missions=saved;
+} catch {}
+function remember(){try{localStorage.setItem(storageKey,JSON.stringify(missions));return true;}catch{tell('O navegador não permitiu salvar. As missões ficam só nesta sessão.');return false;}}
+function tell(message){
+ const active=[...document.querySelectorAll('dialog[open]')].at(-1);
+ let toast=$('#toast');
+ if(active){toast=active.querySelector('.dialog-toast')??el('div','','dialog-toast');toast.setAttribute('role','status');if(!toast.isConnected)active.append(toast);}
+ clearTimeout(timer);toast.textContent=message;timer=setTimeout(()=>{toast.textContent='';},4200);
+}
+const el=(tag,text,cls)=>{
+ const node=document.createElement(tag);
+ if(text!==null)node.textContent=text;
+ if(cls)node.className=cls;
+ return node;
+};
+function btn(text,cls,handler){
+ const e=el('button',text,cls);e.type='button';e.onclick=handler;return e;
+}
+function link(text,url,cls){
+ const e=el('a',text,cls);e.href=url;e.target='_blank';e.rel='noopener noreferrer';return e;
+}
+function close(id){$('#'+id).close();}
+function render(){
+ const rows=visible(missions,filter);
+ $('#count').textContent=rows.length===1?'1 missão':rows.length+' missões';
+ $('#list').replaceChildren();
+ $('#pins').replaceChildren();
+ const points=[[33,42],[57,33],[28,72],[51,59],[20,52],[61,47]];
+ rows.forEach(m=>{
+  const card=btn(null,'card',()=>show(m.id));
+  const glyph=el('span',kinds[m.kind]??'◇','glyph');glyph.setAttribute('aria-hidden','true');
+  const copy=el('span',null);
+  copy.append(el('strong',m.title),el('span',m.demo?'Exemplo · '+m.person:'Para '+m.person,'sub'));
+  card.append(glyph,copy,el('span',statusText[m.status],'flag'));$('#list').append(card);
+ });
+ if(!rows.length)$('#list').append(el('p','Nenhuma missão neste filtro.','empty'));
+ if(!window.L)rows.slice(0,points.length).forEach((m,i)=>{
+  const pin=btn(kinds[m.kind]??'◇','pin',()=>show(m.id));
+  pin.setAttribute('aria-label','Abrir missão: '+m.title);
+  pin.style.left=points[i][0]+'%';pin.style.top=points[i][1]+'%';$('#pins').append(pin);
+ });
+ syncBoard(rows);
+ document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
+}
+function show(id){
+ const m=missions.find(x=>x.id===id);if(!m)return;
+ const d=$('#detail');d.replaceChildren();d.className='details';
+ const head=el('div',null,'dialog-head');
+ const x=btn('×','close',()=>close('mission'));x.setAttribute('aria-label','Fechar');
+ head.append(el('h2',m.title),x);d.append(head);
+ d.append(el('p','Para '+m.person+' · '+statusText[m.status]+(m.demo?' · Exemplo':'')));
+ if(m.detail)d.append(el('p',m.detail));
+ if(m.reward)d.append(el('p','Recompensa: '+m.reward));
+ if(m.location){
+   d.append(el('p','Destino: '+m.location));
+   if(m.destination)d.append(btn('Abrir GPS','light',()=>{close('mission');openMap('route',m.destination,()=>show(id));}));
+   else d.append(link('Ver destino no Google Maps',route(m.location)));
+ }
+ const outgoing=el('div',null,'actions');
+ if(!m.incoming&&!m.demo){
+  if(!m.token){m.token=crypto.randomUUID();remember();}
+  const url=siteLink(missionFragment(m)), message=outbound(m)+'\n\nAbra a missão: '+url;
+  outgoing.append(link('Enviar missão pelo WhatsApp','https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
+    copyButton('Copiar link da missão',url,d));d.append(outgoing);
+  d.append(el('p','O link inclui a missão e o destino. Envie só a quem você quer convidar.','nav-note'));
+ }else if(m.incoming&&m.status!=='pending'){
+  const answer=siteLink(replyFragment(m)), message=statusText[m.status]+': '+m.title+'\n\n'+answer;
+  outgoing.append(link('Devolver resposta pelo WhatsApp','https://wa.me/?text='+encodeURIComponent(message),'primary outside'),
+    copyButton('Copiar link da resposta',answer,d));d.append(outgoing);
+  d.append(el('p','Para atualizar o painel de quem enviou, devolva a resposta pelo link.','nav-note'));
+ }
+ const steps=el('div',null,'actions');
+ const allowed={pending:[['accept','Marcar como aceita'],['decline','Marcar como recusada']],accepted:[['complete','Marcar como concluída'],['decline','Marcar como recusada']]};
+ for(const [action,label] of allowed[m.status]??[])steps.append(btn(m.incoming?({accept:'Aceitar missão',decline:'Recusar missão',complete:'Concluir missão'})[action]:label,action==='decline'?'ghost':'light',()=>{
+  m.status=advance(m.status,action);remember();render();show(id);d.querySelector('.close').focus();
+ }));
+ if(steps.childElementCount)d.append(steps);
+ if(!$('#mission').open)$('#mission').showModal();
+}
+$('#add').onclick=()=>$('#editor').showModal();
+$('[data-close]').onclick=()=>close('editor');
+$('#form').onsubmit=e=>{
+ e.preventDefault();
+ try{
+   const m=makeMission({...Object.fromEntries(new FormData(e.target)),location:destination?.label},crypto.randomUUID());
+   if(destination)m.destination=destination;
+   m.token=crypto.randomUUID();
+   missions.unshift(m);const saved=remember();e.target.reset();destination=null;$('#places').replaceChildren();$('#picked').textContent='Nenhum destino escolhido.';close('editor');filter='open';render();show(m.id);if(saved)tell('Missão criada.');
+ }catch(error){tell(error.message);}
+};
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
+function outbound(m){
+ return shareText({...m,location:''}).replace('Topa? Abra a missão para responder.',(m.destination?'Destino: '+m.destination.label+'\n'+navUrl(m.destination)+'\n\n':m.location?'Destino: '+m.location+'\n'+route(m.location)+'\n\n':'')+'Topa? Abra a missão para responder.');
+}
+function pick(value){
+ destination=value;
+ $('#picked').textContent='Destino: '+destination.label;
+ $('#places').replaceChildren();
+}
+$('#search-place').onclick=async()=>{
+ const b=$('#search-place'),out=$('#places');
+ b.disabled=true;out.textContent='Buscando no OpenStreetMap…';
+ try{
+  const places=await findPlaces($('#place-query').value);
+  out.replaceChildren(...places.map(p=>btn(p.label,'ghost',()=>pick(p))));
+  if(!places.length)out.textContent='Nenhum resultado. Inclua a cidade ou marque o ponto no mapa.';
+ }catch(e){out.textContent=e.message;}
+ finally{b.disabled=false;}
+};
+$('#place-query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#search-place').click();}});
+$('#choose-pin').onclick=()=>openMap('pick',destination);
+let nav=null, lastRoute=0;
+const guide=$('#street-guide'), streetSteps=$('#street-steps');
+const dlg=$('#navigator'),stats=$('#nav-stats'),note=$('#nav-note'),actions=$('#nav-actions');
+$('#exit-map').onclick=()=>dlg.close();
+dlg.addEventListener('close',()=>{
+ if(!nav)return;
+ if(nav.watch!=null)navigator.geolocation.clearWatch(nav.watch);
+ nav.request?.abort();
+ nav.map?.remove();
+ const after=nav.after;nav=null;after?.();
+});
+function pinIcon(symbol,origin=false){
+ const glyph=origin?'▲':symbol;
+ return L.divIcon({html:'<span aria-hidden="true">'+glyph+'</span>',className:'nav-pin'+(origin?' nav-origin':''),iconSize:[36,36],iconAnchor:[18,18]});
+}
+function clearRoute(state){
+ state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;
+ guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
+}
+function syncBoard(rows){
+ const info=$('#mapmsg');
+ if(!window.L){
+   $('#map-source').textContent='Ilustração • mapa real indisponível';
+   info.textContent='Abra uma missão na lista.';
+   return;
+ }
+ if(!boardMap){
+  $('#board-map').closest('.map').classList.add('has-streets');
+  boardMap=L.map('board-map',{scrollWheelZoom:false,zoomControl:false}).setView(demoPlace.point,15);
+  const view=tileLayer(false).addTo(boardMap);
+  view.on('tileerror',()=>{$('#map-source').textContent='Algumas ruas podem não carregar';});
+  L.control.zoom({position:'bottomright',zoomInTitle:'Aproximar',zoomOutTitle:'Afastar'}).addTo(boardMap);
+  boardPins=L.layerGroup().addTo(boardMap);
+  $('#board-map').closest('.map').classList.add('has-streets');
+  $('#map-source').textContent='Ruas e destinos reais';
+ }
+ boardPins.clearLayers();
+ const points=rows.filter(m=>safePlace(m.destination)).map(m=>{
+  const title='Abrir missão: '+m.title;
+  const marker=L.marker(m.destination.point,{icon:pinIcon('♥'),title,alt:title}).addTo(boardPins);
+  marker.on('click',()=>show(m.id));
+  return m.destination.point;
+ });
+ if(points.length>1)boardMap.fitBounds(L.latLngBounds(points).pad(.28),{maxZoom:16});
+ else if(points.length===1)boardMap.setView(points[0],14);
+ info.textContent=points.length?'Toque num destino.':'Missões sem destino não aparecem no mapa.';
+}
+function tileLayer(routing){
+ return coastalLayer(L,routing);
+}
+function interestText(state){
+ return state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.';
+}
+function openMap(mode,place,after,demoOrigin){
+ if(dlg.open)return;
+ const state={mode,place,after,profile:'car',watch:null,pos:null,marker:null,line:[],lastResult:null};
+ nav=state;actions.replaceChildren();guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
+ note.textContent='';
+ $('#nav-title').textContent=mode==='pick'?'Marque o destino':place.label;
+ stats.textContent=interestText(state);
+ $('#route-ribbon').hidden=mode!=='route';
+ $('#route-head').textContent='DESTINO MARCADO';
+ $('#route-sub').textContent=place?.label??'';
+ dlg.showModal();
+ if(mode==='route'){
+   const fallback=link('Google Maps',navUrl(place),'ghost outside');actions.append(fallback);state.fallback=fallback;
+ }
+ if(!window.L){stats.textContent='Mapa indisponível neste navegador.';return;}
+ const starting=place?.point??city;
+ const map=L.map('live-map',{scrollWheelZoom:false}).setView(starting,place?16:14);state.map=map;
+ const tiles=tileLayer(mode==='route').addTo(map);
+ tiles.once('tileerror',()=>{if(nav===state&&!state.pos)stats.textContent='Algumas ruas podem não carregar. Use o Google Maps se precisar.';});
+ const marker=(point)=>{
+  if(state.marker)state.marker.setLatLng(point);
+  else state.marker=L.marker(point,{icon:pinIcon('♥'),alt:'Destino',keyboard:false}).addTo(map);
+ };
+ if(place)marker(place.point);
+ if(mode==='pick'){
+  const assign=pt=>{
+    state.place=safePlace({label:$('#place-query').value.trim()||'Ponto marcado no mapa',point:[pt.lat,pt.lng]});
+    marker(state.place.point);stats.textContent='Ponto escolhido. Confirme para usar na missão.';confirm.disabled=false;
+  };
+  const center=btn('Marcar centro do mapa','ghost',()=>assign(map.getCenter()));
+  const confirm=btn('Usar este ponto','primary',()=>{if(state.place){pick(state.place);dlg.close();}});
+  confirm.disabled=!place;
+  map.on('click',e=>assign(e.latlng));
+  actions.append(center,confirm);return;
+ }
+ const select=el('select',null);select.setAttribute('aria-label','Meio de transporte');
+ for(const [value,name] of [['car','De carro'],['foot','A pé']]){
+   const option=el('option',name);option.value=value;select.append(option);
+ }
+ select.className='nav-mode';select.onchange=()=>{
+   state.profile=select.value;state.fallback.href=navUrl(place,state.profile);
+   state.request?.abort();clearRoute(state);$('#route-head').textContent='DESTINO MARCADO';$('#route-sub').textContent=place.label;
+   if(state.pos)stats.textContent='Meio alterado. Toque em “Recalcular rota”.';
+ };
+ const run=btn('Usar minha localização','primary',()=>gpsStart(state));state.button=run;
+ const start=btn('Escolher saída no mapa','ghost',()=>{
+   if(state.watch!=null){navigator.geolocation.clearWatch(state.watch);state.watch=null;}
+   state.request?.abort();clearRoute(state);state.origin?.remove();state.origin=null;
+   state.pos=null;state.gpsToken=null;state.button.textContent='Usar minha localização';
+   stats.textContent='Toque no ponto de saída no mapa.';state.manual=true;
+ });
+ map.on('click',event=>{
+   if(!state.manual)return;state.manual=false;
+   setOrigin(state,[event.latlng.lat,event.latlng.lng]);
+   state.button.textContent='Recalcular rota';calculate(state);
+ });
+ note.textContent='Seu parceiro não recebe sua localização. Para calcular o trajeto, a origem e o destino são enviados ao serviço de rotas FOSSGIS. O ponto acompanha você enquanto esta tela fica aberta.';
+ actions.prepend(select,run,start);
+ if(demoOrigin){setOrigin(state,demoOrigin);state.button.textContent='Recalcular rota';calculate(state);}
+}
+function setOrigin(state,point){
+ if(!validPoint(point))return;
+ state.pos=point;
+ if(state.origin)state.origin.setLatLng(point);
+ else state.origin=L.marker(point,{icon:pinIcon('●',true),alt:'Ponto de partida',keyboard:false}).addTo(state.map);
+}
+function gpsStart(state){
+ if(state.pos){calculate(state);return;}
+ if(!navigator.geolocation){stats.textContent='GPS indisponível. Escolha uma saída no mapa.';return;}
+ state.manual=false;
+ if(state.watch!=null)navigator.geolocation.clearWatch(state.watch);
+ const token={};state.gpsToken=token;
+ stats.textContent='Aguardando permissão e sinal do GPS…';
+ state.watch=navigator.geolocation.watchPosition(position=>{
+  if(nav!==state||state.gpsToken!==token)return;
+  const first=!state.pos;setOrigin(state,[position.coords.latitude,position.coords.longitude]);
+  if(Number.isFinite(position.coords.heading))state.origin?.getElement()?.style.setProperty('--heading',position.coords.heading+'deg');
+  if(first){state.button.textContent='Recalcular rota';calculate(state);}
+ },()=>{
+  if(nav!==state||state.gpsToken!==token)return;
+  stats.textContent='Não consegui acessar o GPS. Escolha a saída no mapa ou use o Google Maps.';
+ },{enableHighAccuracy:true,maximumAge:4000,timeout:12000});
+}
+async function calculate(state){
+ if(state.busy||!state.pos)return;
+ if(Date.now()-lastRoute<1200){stats.textContent='Aguarde um instante para recalcular.';return;}
+ lastRoute=Date.now();state.busy=true;state.button.disabled=true;
+ stats.textContent='Calculando pelas ruas…';
+ const profile=state.profile;const origin=state.pos;const request=new AbortController();state.request=request;
+ const timeout=setTimeout(()=>request.abort('route-timeout'),11000);
+ try{
+  const res=await fetch(routeEndpoint(state.pos,state.place.point,profile),{signal:request.signal});
+  if(!res.ok)throw Error();
+  const result=decodeRoute(await res.json());
+  if(nav!==state||profile!==state.profile||!state.pos||(!state.watch&&state.pos!==origin))return;
+  clearRoute(state);
+  const trace={lineCap:'round',lineJoin:'round',smoothFactor:0,interactive:false};
+  state.line=[
+   L.polyline(result.points,{...trace,color:'#192344',weight:8,opacity:.98}).addTo(state.map),
+   L.polyline(result.points,{...trace,color:'#fa79bd',weight:4.5,opacity:1}).addTo(state.map)
+  ];
+  if(!state.watch)state.origin?.setLatLng(result.origin.point);
+  state.line.push(L.circleMarker(result.arrival.point,{radius:5,color:'#fff5fd',fillColor:'#f278b4',fillOpacity:1,weight:2,interactive:false}).addTo(state.map));
+  state.map.fitBounds(L.latLngBounds([...result.points,state.place.point]).pad(.1),{maxZoom:17,paddingTopLeft:[32,88],paddingBottomRight:[28,36],animate:false});
+  const distance=result.distance<1000?Math.round(result.distance)+' m':(result.distance/1000).toFixed(1).replace('.',',')+' km';
+  const ride=profile==='car'?'De carro':'A pé';
+  const gap=result.arrival.offset??0;
+  const arrivalNote=gap>25?' A rota termina na via, a '+Math.round(gap)+' m do pino em linha reta.':'';
+  state.lastResult=result;
+  stats.textContent=ride+' · '+distance+' · '+Math.max(1,Math.round(result.duration/60))+' min estimados.'+arrivalNote;
+  $('#route-head').textContent=profile==='car'?'ROTA DE CARRO':'ROTA A PÉ';
+  $('#route-sub').textContent=distance+' • '+Math.max(1,Math.round(result.duration/60))+' min';
+  if(result.steps.length){
+   streetSteps.append(...result.steps.filter(step=>step.type!=='arrive').map(step=>el('li',describeStep(step))));
+   guide.hidden=false;
+  }
+ }catch{
+  if(nav===state&&(!request.signal.aborted||request.signal.reason==='route-timeout'))stats.textContent='A rota não pôde ser calculada agora. Use o Google Maps ou tente outra origem.';
+ }finally{clearTimeout(timeout);state.request=null;state.busy=false;state.button.disabled=false;}
+}
+$('#example-route').onclick=()=>openMap('route',demoPlace,undefined,[-2.5295,-44.3016]);
+render();
+window.addEventListener('load',()=>syncBoard(visible(missions,filter)),{once:true});
+function siteLink(fragment){return location.origin+location.pathname+fragment;}
+function copyButton(label,value,container){
+ const button=btn(label,'ghost',async()=>{
+  try{await navigator.clipboard.writeText(value);button.textContent='Link copiado';}
+  catch{
+   let box=container.querySelector('.copy-field');
+   if(!box){box=el('textarea',null,'copy-field');box.readOnly=true;box.rows=3;box.setAttribute('aria-label','Link para copiar');container.append(box);}
+   box.value=value;box.focus();box.select();
+  }
+ });
+ return button;
+}
+function openFragment(){
+ const hash=location.hash;
+ if(!hash.startsWith('#missao=')&&!hash.startsWith('#resposta='))return;
+ history.replaceState(null,'',location.pathname+location.search);
+ const incoming=readMission(hash), reply=readReply(hash);
+ if(incoming){
+   const id='received-'+incoming.id;
+   let m=missions.find(x=>x.id===id&&x.token===incoming.token);
+   if(!m){
+    if(missions.some(x=>x.id===id)){tell('Esse link não corresponde à missão recebida.');return;}
+    const own=missions.find(x=>x.id===incoming.id&&!x.incoming&&x.token===incoming.token);
+    if(own){show(own.id);return;}
+    m=makeMission({...incoming,location:incoming.destination?.label},id);
+    Object.assign(m,{incoming:true,sourceId:incoming.id,token:incoming.token,destination:incoming.destination});
+    missions.unshift(m);remember();
+   }
+   filter='all';render();show(id);return;
+ }
+ if(reply){
+   const m=missions.find(x=>!x.incoming&&!x.demo&&x.id===reply.id);
+   if(!replyAllowed(m,reply)){tell('Essa resposta não corresponde a uma missão aberta neste navegador.');return;}
+   const body=$('#receipt-detail');body.replaceChildren();
+   const head=el('div',null,'dialog-head');
+   const closeButton=btn('×','close',()=>close('receipt'));closeButton.setAttribute('aria-label','Fechar');
+   head.append(el('h2','Resposta recebida'),closeButton);body.append(head);
+   body.append(el('p',m.title+' · '+statusText[reply.status]));
+   const controls=el('div',null,'actions');
+   controls.append(btn('Atualizar minha missão','primary',()=>{
+    if(!replyAllowed(m,reply))return;
+    m.status=reply.status;remember();close('receipt');filter='all';render();show(m.id);
+   }));
+   body.append(controls);$('#receipt').showModal();return;
+ }
+ tell('Link de missão inválido ou incompleto.');
+}
+openFragment();
+window.addEventListener('hashchange',openFragment);
