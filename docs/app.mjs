@@ -6,7 +6,7 @@ import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,
 const $=s=>document.querySelector(s);
 let destination=null;
 const storageKey='corre-de-dois:v1';
-let missions=[], filter='open', timer, boardMap, boardPins, focusedMission;
+let missions=[], filter='open', timer, boardMap, boardPins, focusedMission, viewSignature;
 const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
 const demo={...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
 try {
@@ -187,17 +187,32 @@ function syncBoard(rows){
   $('#map-source').textContent='Ruas e destinos reais';
  }
  boardPins.clearLayers();
- const placed=rows.filter(m=>safePlace(m.destination));
+ const placed=rows.filter(m=>safePlace(m.destination)&&(!atlas?.open||atlasMatch(m,atlasFilter)));
  const points=placed.map(m=>{
   const title='Destacar missão: '+m.title;
   const marker=L.marker(m.destination.point,{icon:pinIcon(m.kind),title,alt:title}).addTo(boardPins);
-  marker.on('click',()=>{highlightMission(m);boardMap.panTo(m.destination.point);});
+  marker.on('click',()=>focusMapMission(m));
   return m.destination.point;
  });
- if(points.length>1)boardMap.fitBounds(L.latLngBounds(points).pad(.28),{maxZoom:16});
- else if(points.length===1)boardMap.setView(points[0],14);
+ const signature=placed.map(m=>m.id+'@'+m.destination.point.join(',')).join('|');
+ if(signature!==viewSignature&&!atlas.open){
+  if(points.length>1)boardMap.fitBounds(L.latLngBounds(points).pad(.28),{maxZoom:16});
+  else if(points.length===1)boardMap.setView(points[0],14);
+ }
+ viewSignature=signature;
+ refreshAtlasLayers();
  highlightMission(placed.find(m=>m.id===focusedMission)??placed[0]);
+ if(atlas.open)renderAtlasIndex(placed);
  info.textContent=points.length?'Toque num pino para trocar a missão em destaque.':'Adicione um destino à missão para aparecer no mapa.';
+}
+function focusMapMission(m){
+ highlightMission(m);
+ boardMap.panTo(m.destination.point,{animate:false});
+ if(atlas.open){
+  const wasOnIndex=atlas.contains(document.activeElement)&&document.activeElement?.classList.contains('atlas-index-row');
+  renderAtlasIndex(visible(missions,filter).filter(x=>safePlace(x.destination)&&atlasMatch(x,atlasFilter)));
+  if(wasOnIndex)$('#atlas-index [aria-pressed="true"]')?.focus();
+ }
 }
 function tileLayer(routing){
  return coastalLayer(L,routing);
@@ -327,6 +342,96 @@ async function calculate(state){
  }finally{clearTimeout(timeout);state.request=null;state.busy=false;state.button.disabled=false;}
 }
 $('#example-route').onclick=()=>show(demo.id);
+const atlas=$('#atlas'), district=$('#mission-district'), atlasSlot=$('#atlas-slot'), atlasLive=$('#atlas-live');
+const anchor=document.createComment('mission-map');
+district.before(anchor);
+const markerStorage='corre-de-dois:map-markers-v1';
+let personalPins=[], waypoint=null, atlasFilter='all', extras;
+try{personalPins=(JSON.parse(localStorage.getItem(markerStorage))??[]).filter(p=>typeof p?.id==='string'&&safePlace(p)).slice(0,16);}catch{}
+const atlasMatch=(m,category)=>category==='all'||category===m.kind;
+const pinPoint=()=>{
+ const c=boardMap.getCenter();
+ return safePlace({label:'Ponto no mapa',point:[c.lat,c.lng]});
+};
+function refreshAtlasLayers(){
+ if(!boardMap||!window.L)return;
+ if(!extras)extras=L.layerGroup().addTo(boardMap);else extras.clearLayers();
+ const add=(point,kind,name)=>L.marker(point,{icon:pinIcon(kind),title:name,alt:name,keyboard:false,zIndexOffset:200}).addTo(extras);
+ if(waypoint)add(waypoint.point,'direction','Destino GPS');
+ if(atlasFilter==='all'||!atlas.open||atlasFilter==='personal')for(const p of personalPins)add(p.point,'star','Marcador pessoal');
+}
+function persistPins(){
+ try{localStorage.setItem(markerStorage,JSON.stringify(personalPins));return true;}
+ catch{return false;}
+}
+function renderAtlasIndex(placed){
+ const index=$('#atlas-index');index.replaceChildren();
+ if(!placed.length&&!(atlasFilter==='personal'||atlasFilter==='all'))index.append(el('p','Nenhuma missão com destino nesta categoria.'));
+ if(atlasFilter==='all'&&!placed.length&&!personalPins.length)index.append(el('p','Sem missões com destino. Use a mira para marcar um ponto.'));
+ for(const m of placed){
+  const item=btn(null,'atlas-index-row',()=>focusMapMission(m));
+  item.setAttribute('aria-pressed',String(m.id===focusedMission));item.append(icon(m.kind),el('span',m.title));
+  index.append(item);
+ }
+ if(atlasFilter==='all'||atlasFilter==='personal'){
+  if(atlasFilter==='personal'&&!personalPins.length)index.append(el('p','Nenhum marcador pessoal.'));
+  for(const p of personalPins){
+   const item=el('div',null,'atlas-personal');
+   const focus=btn(null,'atlas-index-row',()=>boardMap.panTo(p.point,{animate:false}));
+   focus.append(icon('star'),el('span',p.label));
+   const remove=btn('×','ghost',()=>{
+    personalPins=personalPins.filter(x=>x.id!==p.id);persistPins();syncBoard(visible(missions,filter));$('#atlas-pin').focus();atlasLive.textContent='Marcador removido.';
+   });
+   remove.setAttribute('aria-label','Remover '+p.label);item.append(focus,remove);index.append(item);
+  }
+ }
+ $('#atlas-route').hidden=!waypoint;$('#atlas-clear').hidden=!waypoint;$('#atlas-waypoint').textContent=waypoint?'Trocar destino':'Definir destino';
+}
+function drawAtlasFilters(){
+ const filters=$('#atlas-filters');filters.replaceChildren();
+ for(const [kind,name] of [['all','Tudo'],...Object.entries(categoryNames),['personal','Marcadores pessoais']]){
+  const b=btn(null,'ghost',()=>{atlasFilter=kind;drawAtlasFilters();syncBoard(visible(missions,filter));$('#atlas-filters').querySelector('[data-active="true"]')?.focus();});
+  b.dataset.active=String(atlasFilter===kind);b.setAttribute('aria-pressed',b.dataset.active);
+  if(kind!=='all')b.append(icon(kind==='personal'?'star':kind));
+  b.append(el('span',name));filters.append(b);
+ }
+}
+$('#open-atlas').onclick=()=>{
+ if(!boardMap){tell('O mapa não está disponível neste navegador.');return;}
+ atlasSlot.append(district);atlas.showModal();atlasFilter='all';drawAtlasFilters();
+ boardMap.invalidateSize({pan:false,animate:false});syncBoard(visible(missions,filter));
+ boardMap.getContainer().focus();
+};
+$('#close-atlas').onclick=()=>atlas.close();
+atlas.addEventListener('close',()=>{
+ anchor.after(district);atlasFilter='all';boardMap.invalidateSize({pan:false,animate:false});syncBoard(visible(missions,filter));$('#open-atlas').focus();
+});
+$('#atlas-home').onclick=()=>{
+ const m=missions.find(x=>x.id===focusedMission);
+ boardMap.setView(m?.destination?.point??waypoint?.point??demoPlace.point,15,{animate:false});
+ if(m?.destination)highlightMission(m);
+ atlasLive.textContent='Mapa recentrado.';
+};
+$('#atlas-pin').onclick=()=>{
+ if(personalPins.length>=16){atlasLive.textContent='Limite de 16 marcadores. Remova um primeiro.';return;}
+ const next=personalPins.length+1;
+ personalPins.push({...pinPoint(),id:crypto.randomUUID(),label:'Marcador '+next});
+ const saved=persistPins();syncBoard(visible(missions,filter));
+ atlasLive.textContent=saved?'Marcador salvo neste navegador.':'Marcador salvo apenas nesta sessão.';
+};
+$('#atlas-waypoint').onclick=()=>{
+ waypoint={...pinPoint(),label:'Destino no mapa'};
+ syncBoard(visible(missions,filter));
+ atlasLive.textContent='Destino marcado. Abra “Ver rota” para escolher a saída.';
+};
+$('#atlas-route').onclick=()=>{if(waypoint)openMap('route',waypoint,null,null,'direction');};
+$('#atlas-clear').onclick=()=>{waypoint=null;syncBoard(visible(missions,filter));$('#atlas-waypoint').focus();atlasLive.textContent='Destino removido.';};
+atlas.addEventListener('keydown',e=>{
+ if(e.target!==boardMap?.getContainer()||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.key==='Enter'){e.preventDefault();$('#atlas-waypoint').click();}
+ if(e.key.toLowerCase()==='m'){e.preventDefault();$('#atlas-pin').click();}
+ if(e.key.toLowerCase()==='r'){e.preventDefault();$('#atlas-home').click();}
+});
 render();
 window.addEventListener('load',()=>syncBoard(visible(missions,filter)),{once:true});
 function siteLink(fragment){return location.origin+location.pathname+fragment;}

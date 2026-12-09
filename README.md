@@ -8,6 +8,8 @@ Transforme um pedido do dia a dia em uma missão. Crie, compartilhe, abra a rota
 2. Envie pelo WhatsApp ou copie o link. A pessoa pode abrir o site, aceitar, recusar ou concluir.
 3. Quem recebeu compartilha o link da resposta. Abra no mesmo navegador onde criou a missão e confirme a atualização.
 
+Use **Expandir mapa** para abrir o índice por categoria, definir um destino com a mira ou salvar um marcador pessoal (que não inicia rota). Com foco no mapa: setas para mover, +/− para zoom, Enter para destino, M para marcador e R para recentrar. No celular, arraste, use a pinça e os botões.
+
 O modo **De carro** segue a geometria das vias. Se um local estiver fora da rua, o ponto de chegada do carro é separado do pino da missão. A rota a pé é opcional. Para navegação com voz e recálculo, abra no Google Maps.
 
 ## Executar localmente
