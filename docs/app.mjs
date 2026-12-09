@@ -4,7 +4,7 @@ import {mapOptions,setZoomRail} from './map-controls.mjs?v=invites-1';
 import {coastalLayer} from './map-tiles.mjs?v=mobile-hud-1';
 import {makeMission,advance,statusText,visible,route} from './model.mjs';
 import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs?v=invites-1';
-import {locale,tr,applyLanguage} from './i18n.mjs?v=mobile-hud-1';
+import {locale,tr,applyLanguage} from './i18n.mjs?v=mission-hud-2';
 applyLanguage();
 const tx=(key,params)=>tr(key,params);
 const $=s=>document.querySelector(s);
@@ -183,10 +183,52 @@ function highlightMission(m){
  if(!m){frame.hidden=true;return;}
  frame.hidden=false;
  const action=btn(null,'map-callout',()=>show(m.id));
+ action.setAttribute('aria-label',tx('Abrir missão: {title}',{title:m.title}));
  const copy=el('span',null,'map-callout-copy');
- copy.append(el('span',tr(m.demo?'DEMONSTRAÇÃO':m.incoming?'MISSÃO RECEBIDA':'MISSÃO MARCADA'),'map-callout-tag'),el('strong',m.title));
- if(m.detail||m.destination?.label)copy.append(el('span',m.detail||m.destination.label,'map-callout-location'));
- action.append(icon(m.kind,'map-callout-icon'),copy,el('span',tr('Ver missão'),'map-callout-open'));frame.append(action);
+ const tag=el('span',tr(m.demo?'DEMONSTRAÇÃO':m.status==='pending'?(m.incoming?'MISSÃO RECEBIDA':'NOVA MISSÃO'):tr(statusText[m.status])),'map-callout-tag');
+ const initial=(Array.from(String(m.person??'').trim())[0]??'✦').toLocaleUpperCase(locale);
+ const badge=el('span',initial,'map-callout-monogram');badge.setAttribute('aria-hidden','true');
+ const title=el('strong',m.title,'map-callout-title');
+ const arrow=el('span','›','map-callout-chevron');arrow.setAttribute('aria-hidden','true');
+ const header=el('span',null,'map-callout-header');header.append(badge,title,arrow);
+ copy.append(header);
+ if(m.reward){
+  const reward=el('span',null,'map-callout-meta map-callout-reward');reward.append(icon('heart'),el('span',m.reward));copy.append(reward);
+ }
+ if(m.detail)copy.append(el('span',m.detail,'map-callout-detail'));
+ if(m.destination?.label){
+  const place=el('span',null,'map-callout-meta map-callout-place');place.append(icon('other'),el('span',m.destination.label));copy.append(place);
+ }
+ action.append(tag,copy);frame.append(action);
+}
+function installMapCredits(map,routing=false){
+ const control=L.control({position:'bottomright'});
+ control.onAdd=()=>{
+  const dock=el('div',null,'map-credit-dock');
+  const info=el('div',null,'map-credit-panel');info.hidden=true;
+  const item=(label,url)=>link(label,url,'map-credit-link');
+  const osm=()=>item('© OpenStreetMap','https://www.openstreetmap.org/copyright');
+  const tiles=()=>item('© OpenMapTiles','https://openmaptiles.org/docs/terminology/attribution/');
+  const provider=()=>item('OpenFreeMap','https://openfreemap.org/');
+  const visible=el('span',null,'map-credit-core');
+  const wide=el('span',null,'map-credit-wide');wide.append(tiles(),provider());visible.append(osm(),wide);
+  const toggle=btn('ⓘ','map-credit-toggle',()=>setOpen(info.hidden));
+  toggle.setAttribute('aria-label',tr('Créditos do mapa'));
+  toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',map.getContainer().id+'-credits');
+  info.id=map.getContainer().id+'-credits';
+  info.append(el('strong',tr('Créditos do mapa')),osm(),tiles(),provider(),item('Leaflet','https://leafletjs.com/'));
+  if(routing)info.append(item('FOSSGIS / OSRM','https://routing.openstreetmap.de/about.html'));
+  function setOpen(open){info.hidden=!open;toggle.setAttribute('aria-expanded',String(open));}
+  dock.append(visible,toggle,info);
+  L.DomEvent.disableClickPropagation(dock);
+  L.DomEvent.disableScrollPropagation(dock);
+  dock.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&!info.hidden){event.preventDefault();event.stopPropagation();setOpen(false);toggle.focus({preventScroll:true});}
+  });
+  return dock;
+ };
+ control.addTo(map);
+ return control;
 }
 function clearRoute(state){
  state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;if(state.fit)state.fit.hidden=true;
@@ -201,8 +243,9 @@ function syncBoard(rows){
  }
  if(!boardMap){
   $('#board-map').closest('.map').classList.add('has-streets');
-  boardMap=L.map('board-map',{...mapOptions(reducedMotion),zoomControl:false}).setView(demoPlace.point,15);
+  boardMap=L.map('board-map',{...mapOptions(reducedMotion),zoomControl:false,attributionControl:false}).setView(demoPlace.point,15);
   const view=boardTiles=tileLayer(false);
+  installMapCredits(boardMap);
   L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(boardMap);
   trackTiles(view,$('#board-map').parentElement,$('#map-source'));view.addTo(boardMap);
   setZoomRail(boardMap,$('#atlas-zoom'),$('#atlas-zoom-value'),locale,tr);
@@ -284,9 +327,10 @@ function openMap(mode,place,after,demoOrigin,kind='other',received=null){
  }
  if(!window.L){stats.textContent=tr('Mapa indisponível neste navegador.');return;}
  const starting=place?.point??city;
- const map=L.map('live-map',{...mapOptions(reducedMotion,true),zoomControl:false}).setView(starting,place?16:14);state.map=map;
+ const map=L.map('live-map',{...mapOptions(reducedMotion,true),zoomControl:false,attributionControl:false}).setView(starting,place?16:14);state.map=map;
  L.control.zoom({zoomInTitle:tr('Aproximar'),zoomOutTitle:tr('Afastar')}).addTo(map);
  const tiles=tileLayer(mode==='route');state.tiles=tiles;
+ installMapCredits(map,mode==='route');
  L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(map);
  $('#navigator .map-health')?.remove();
  trackTiles(tiles,$('#live-map').parentElement);tiles.addTo(map);

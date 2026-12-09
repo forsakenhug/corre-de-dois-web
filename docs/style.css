@@ -201,3 +201,68 @@ body:has(#navigator.received-view[open]){overflow:hidden}
  body>main>.layout>.district{padding:0;border:0}
  body>main>.layout .atlas-expand{border-color:#dce8f388}
 }
+
+/* Mission dispatch: a compact notification, not a dashboard card. */
+.map-feature{left:14px;right:54px;top:83px;bottom:auto}
+.atlas .map-feature{top:20px;bottom:auto}
+.map-feature .map-callout{
+ position:relative;display:block;width:min(100%,312px);min-height:44px;max-width:none;
+ background:#14223bf8;color:#f8f5f6;border:0;border-radius:1px;border-top:2px solid #fb9acb;
+ padding:7px 8px;box-shadow:0 3px 9px #121b3870;cursor:pointer
+}
+.map-feature .map-callout:hover{background:#1b2e4b}
+.map-feature .map-callout:focus-visible{outline:2px solid #fff6d7;outline-offset:3px}
+.map-feature .map-callout-tag{
+ position:absolute;right:0;top:-2px;transform:translateY(-100%);background:#fb9acb;color:#221a2c;border-radius:1px 1px 0 0;
+ font-size:.57rem;line-height:1.05;letter-spacing:.09em;font-weight:900;padding:3px 5px;margin:0;max-width:90%
+}
+.map-callout-header{display:grid;grid-template-columns:25px minmax(0,1fr) 10px;align-items:center;gap:7px}
+.map-callout-monogram{
+ display:grid;place-items:center;background:#fb9acb;color:#221a2c;min-width:0;width:25px;height:25px;
+ font-size:.84rem;font-weight:900;overflow:hidden
+}
+.map-feature .map-callout-title{
+ font-family:Impact,'Arial Narrow','Roboto Condensed',system-ui,sans-serif;font-weight:850;font-size:clamp(.94rem,2.1vw,1.1rem);
+ line-height:1.12;letter-spacing:.025em;max-height:2.24em;overflow:hidden;overflow-wrap:anywhere
+}
+.map-callout-chevron{font-size:1.15rem;line-height:1;color:#ffd8eb;justify-self:end}
+.map-callout-detail,.map-callout-meta{font-size:.74rem;line-height:1.25;margin-top:4px;color:#fff2f7}
+.map-callout-detail{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.map-callout-meta{display:flex;align-items:center;gap:5px;min-width:0}
+.map-callout-meta>.ui-icon{width:13px;height:13px;flex:0 0 13px;color:#ffafd5}
+.map-callout-meta>.ui-icon svg{width:13px;height:13px}
+.map-callout-meta>span:last-child{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.map-callout-place{border-top:1px solid #c4dcff3b;padding-top:4px;color:#e7edf8}
+.map-credit-dock{
+ display:flex;align-items:center;position:relative;gap:3px;margin:0 6px 5px;
+ background:#142238ef;color:#f3f7fa;border-radius:3px;padding-left:4px;
+ font:600 10px/1.2 system-ui,sans-serif
+}
+.map-credit-core,.map-credit-wide{display:inline-flex;align-items:center;gap:6px}
+.leaflet-container .map-credit-link{color:#d6eff7;text-decoration:none}
+.leaflet-container .map-credit-link:hover,.leaflet-container .map-credit-link:focus-visible{text-decoration:underline}
+.map-credit-toggle{
+ margin:0;padding:0;display:grid;place-items:center;width:32px;height:32px;min-height:0;
+ font:700 16px/1 system-ui;background:none;border:0;color:#fff;border-left:1px solid #abc3df55;border-radius:0
+}
+.map-credit-panel{
+ position:absolute;right:0;bottom:calc(100% + 4px);
+ display:grid;gap:2px;min-width:174px;padding:7px 9px;border:1px solid #6e819d;
+ border-radius:4px;background:#101d32;color:#fff;box-shadow:0 4px 18px #121b3866
+}
+.map-credit-panel[hidden]{display:none}
+.map-credit-panel strong{font-size:.75rem}
+.map-credit-panel .map-credit-link{display:block;min-height:28px;padding:6px 0;font-size:.72rem}
+@media(max-width:730px){
+ .map-credit-wide{display:none}
+ .map-credit-toggle{height:44px;width:44px}
+ body>main>.layout .map-feature{top:max(66px,calc(env(safe-area-inset-top) + 53px));bottom:auto;left:12px;right:56px}
+ body>main>.layout .map-feature .map-callout{width:min(100%,272px);min-height:44px;padding:7px 8px}
+ .atlas .map-feature{top:21px;bottom:auto;left:8px;right:51px}
+ .atlas .map-feature .map-callout{width:min(100%,272px)}
+ body>main>.layout #board-map .map-credit-dock{margin-bottom:calc(62px + env(safe-area-inset-bottom))}
+}
+@media(max-width:730px){
+ body>main.wrap{position:fixed;inset:0;overflow:hidden}
+ body>main.wrap>footer{display:none}
+}

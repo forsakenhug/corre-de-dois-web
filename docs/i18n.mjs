@@ -1,4 +1,6 @@
 const translations = `
+Créditos do mapa|Map credits|Créditos del mapa
+NOVA MISSÃO|NEW MISSION|NUEVA MISIÓN
 Missões|Missions|Misiones
 Controles do mapa|Map controls|Controles del mapa
 Corre de Dois • Central de missões|Corre de Dois • Mission hub|Corre de Dois • Central de misiones
