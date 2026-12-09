@@ -3,8 +3,9 @@ import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
 import {mapOptions,setZoomRail} from './map-controls.mjs?v=invites-1';
 import {coastalLayer} from './map-tiles.mjs?v=mobile-hud-1';
 import {makeMission,advance,statusText,visible,route} from './model.mjs';
-import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs?v=invites-1';
-import {locale,tr,applyLanguage} from './i18n.mjs?v=mission-hud-2';
+import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs?v=mission-flow-1';
+import {buildRouteGuide,previewStep} from './route-guide.mjs';
+import {locale,tr,applyLanguage} from './i18n.mjs?v=mission-flow-1';
 applyLanguage();
 const tx=(key,params)=>tr(key,params);
 const $=s=>document.querySelector(s);
@@ -115,7 +116,7 @@ function paintKind(){
 kindSelect.onchange=paintKind;paintKind();
 const mobileSheet=$('#mobile-missions'),missionBoard=$('.board');
 const boardAnchor=document.createComment('mission-board');missionBoard.before(boardAnchor);
-function openEditor(){if(mobileSheet.open)mobileSheet.close();$('#editor').showModal();}
+function openEditor(){if(mobileSheet.open)mobileSheet.close();$('#editor').showModal();setEditorStep(editorStep);}
 $('#add').onclick=openEditor;$('#mobile-add').onclick=openEditor;
 $('#mobile-mission-open').onclick=()=>{$('#mobile-board-slot').append(missionBoard);mobileSheet.showModal();};
 $('#mobile-mission-close').onclick=()=>mobileSheet.close();
@@ -127,13 +128,36 @@ $('#mobile-center').onclick=()=>{
  boardMap.setView(mission?.destination?.point??waypoint?.point??demoPlace.point,mission?.destination?15.5:15,{animate:!reducedMotion});
 };
 $('[data-close]').onclick=()=>close('editor');
-$('#form').onsubmit=e=>{
+const editorForm=$('#form');
+let editorStep=0;
+function setEditorStep(step,focus=true){
+ editorStep=step;
+ $('#editor-brief').hidden=step!==0;$('#editor-location').hidden=step!==1;$('#editor-back').hidden=step===0;
+ for(const [i,id] of ['#mission-step-brief','#mission-step-place'].entries()){
+  $(id).setAttribute('aria-current',i===step?'step':'false');
+ }
+ if(step===1)$('#editor-brief-summary').textContent=editorForm.elements.title.value.trim()+' · '+tx('Para {person}',{person:editorForm.elements.person.value.trim()});
+ $('#editor-submit').textContent=tr(step===0?'Escolher destino':destination?'Criar missão':'Criar sem destino');
+ if(focus)(step===0?editorForm.elements.title:$('#editor-place-title')).focus({preventScroll:true});
+ if(focus)$('#editor').scrollTop=0;
+}
+$('#editor-back').onclick=()=>setEditorStep(0);
+$('#editor-clear-place').onclick=()=>{pick(null);$('#place-query').focus();};
+editorForm.onsubmit=e=>{
  e.preventDefault();
+ for(const field of [editorForm.elements.title,editorForm.elements.person]){
+  if(!field.value.trim()){
+   setEditorStep(0,false);field.focus();tell(tr('Preencha o título e o apelido.'));return;
+  }
+ }
+ if(editorStep===0){setEditorStep(1);return;}
  try{
    const m=makeMission({...Object.fromEntries(new FormData(e.target)),location:destination?.label},crypto.randomUUID());
    if(destination)m.destination=destination;
    m.token=crypto.randomUUID();
-   missions.unshift(m);const saved=remember();e.target.reset();paintKind();destination=null;$('#places').replaceChildren();$('#picked').textContent=tr('Nenhum destino escolhido.');close('editor');filter='open';render();show(m.id);if(saved)tell(tr('Missão criada.'));
+   missions.unshift(m);const saved=remember();e.target.reset();paintKind();pick(null);
+   editorForm.querySelector('.mission-extras').open=false;setEditorStep(0,false);
+   close('editor');filter='open';render();show(m.id);if(saved)tell(tr('Missão criada.'));
  }catch(error){tell(tr(error.message));}
 };
 document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
@@ -144,8 +168,13 @@ function outbound(m){
 }
 function pick(value){
  destination=value;
- $('#picked').textContent=tx('Destino: {place}',{place:destination.label});
+ $('#picked').textContent=destination?tx('Destino: {place}',{place:destination.label}):tr('Nenhum destino escolhido.');
+ $('#editor-clear-place').hidden=!destination;
  $('#places').replaceChildren();
+ if(editorStep===1){
+  $('#editor-submit').textContent=tr(destination?'Criar missão':'Criar sem destino');
+  if(destination&&$('#editor').open)$('#editor-submit').focus({preventScroll:true});
+ }
 }
 $('#search-place').onclick=async()=>{
  const b=$('#search-place'),out=$('#places');
@@ -158,9 +187,11 @@ $('#search-place').onclick=async()=>{
  finally{b.disabled=false;}
 };
 $('#place-query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#search-place').click();}});
-$('#choose-pin').onclick=()=>openMap('pick',destination);
+$('#choose-pin').onclick=()=>openMap('pick',destination,()=>{if($('#editor').open)(destination?$('#editor-submit'):$('#choose-pin')).focus({preventScroll:true});});
 let nav=null, lastRoute=0;
-const guide=$('#street-guide'), streetSteps=$('#street-steps');
+const guide=$('#street-guide'), streetSteps=$('#street-steps'), preview=$('#route-preview');
+$('#route-prev').onclick=()=>nav&&focusTurn(nav,nav.turn-1);
+$('#route-next').onclick=()=>nav&&focusTurn(nav,nav.turn+1);
 const dlg=$('#navigator'),stats=$('#nav-stats'),note=$('#nav-note'),actions=$('#nav-actions');
 $('#exit-map').onclick=()=>dlg.close();
 dlg.addEventListener('close',()=>{
@@ -232,7 +263,8 @@ function installMapCredits(map,routing=false){
 }
 function clearRoute(state){
  state.line.forEach(part=>part.remove());state.line=[];state.lastResult=null;if(state.fit)state.fit.hidden=true;
- guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
+ state.turnDot?.remove();state.turnDot=null;state.turnGuide=null;state.turn=null;
+ guide.hidden=true;guide.open=false;streetSteps.replaceChildren();preview.hidden=true;
 }
 function syncBoard(rows){
  const info=$('#mapmsg');
@@ -313,7 +345,7 @@ function openMap(mode,place,after,demoOrigin,kind='other',received=null){
  if(received){
   delivery.append(el('span',tx('Uma missão para {person}',{person:received.person})),btn(tr('Ver detalhes da missão'),'light',()=>dlg.close()));
  }
- guide.hidden=true;guide.open=false;streetSteps.replaceChildren();
+ guide.hidden=true;guide.open=false;streetSteps.replaceChildren();preview.hidden=true;
  note.textContent=tr('');
  $('#nav-title').textContent=received?received.title:mode==='pick'?tr('Marque o destino'):place.label;
  stats.textContent=interestText(state);
@@ -399,8 +431,24 @@ function gpsStart(state){
   stats.textContent=tr('Não consegui acessar o GPS. Escolha a saída no mapa ou use o Google Maps.');
  },{enableHighAccuracy:true,maximumAge:4000,timeout:12000});
 }
+function focusTurn(state,index,center=true){
+ if(!Number.isInteger(index))return;
+ const turn=previewStep(state.turnGuide,index);
+ if(!turn)return;
+ state.turn=turn.index;
+ $('#route-step-index').textContent=tx('Manobra {current} de {total}',{current:turn.index+1,total:turn.total});
+ $('#route-step-text').textContent=describeStep(turn.step,tr);
+ $('#route-prev').setAttribute('aria-disabled',String(turn.index===0));
+ $('#route-next').setAttribute('aria-disabled',String(turn.index===turn.total-1));
+ streetSteps.querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-current',i===turn.index?'step':'false'));
+ if(!center)return;
+ if(!state.turnDot)state.turnDot=L.circleMarker(turn.point,{radius:8,color:'#faf0e7',fillColor:'#ba3688',fillOpacity:1,weight:3,interactive:false}).addTo(state.map);
+ else state.turnDot.setLatLng(turn.point);
+ state.map.setView(turn.point,Math.max(16.75,state.map.getZoom()),{animate:!reducedMotion});
+}
 function fitRoute(state,animate=!reducedMotion){
  if(!state.lastResult)return;
+ state.turnDot?.remove();state.turnDot=null;
  state.map.fitBounds(L.latLngBounds([...state.lastResult.points,state.place.point]).pad(.08),{maxZoom:17,paddingTopLeft:[30,82],paddingBottomRight:[26,28],animate});
 }
 async function calculate(state){
@@ -428,15 +476,19 @@ async function calculate(state){
   const minutes=Math.max(1,Math.round(result.duration/60));
   const ride=profile==='car'?'De carro':'A pé';
   const gap=result.arrival.offset??0;
-  const arrivalNote=gap>25?' '+tx('A rota termina na via, a {gap} m do pino em linha reta.',{gap:Math.round(gap)}):'';
+  const arrivalNote=gap>25?' '+tx('A rota termina na via, a {distance} m do pino em linha reta.',{distance:Math.round(gap)}):'';
   state.lastResult=result;
   fitRoute(state,false);state.fit.hidden=false;
   stats.textContent=tx('{ride} · {distance} · {minutes} min estimados.',{ride:tr(ride),distance,minutes})+arrivalNote;
   $('#route-head').textContent=tr(profile==='car'?'ROTA DE CARRO':'ROTA A PÉ');
   $('#route-sub').textContent=tx('{distance} · {minutes} min',{distance,minutes});
-  if(result.steps.length){
-   streetSteps.append(...result.steps.filter(step=>step.type!=='arrive').map(step=>el('li',describeStep(step,tr))));
-   guide.hidden=false;
+  state.turnGuide=buildRouteGuide(result);
+  if(state.turnGuide&&state.turnGuide.steps.length>1){
+   streetSteps.append(...state.turnGuide.steps.map((step,i)=>{
+    const item=el('li',null);item.append(btn(describeStep(step,tr),'ghost',()=>focusTurn(state,i)));return item;
+   }));
+   guide.hidden=false;preview.hidden=false;
+   focusTurn(state,0,false);
   }
  }catch{
   if(nav===state&&(!request.signal.aborted||request.signal.reason==='route-timeout'))stats.textContent=tr('A rota não pôde ser calculada agora. Use o Google Maps ou tente outra origem.');

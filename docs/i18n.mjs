@@ -1,4 +1,16 @@
 const translations = `
+Etapas da missão|Mission steps|Pasos de la misión
+Pedido|Request|Pedido
+Qual é o pedido?|What needs doing?|¿Qué hay que hacer?
+Onde é a missão?|Where is the mission?|¿Dónde es la misión?
+Adicionar instruções ou recompensa|Add instructions or a reward|Añadir instrucciones o recompensa
+Escolher destino|Choose destination|Elegir destino
+Criar sem destino|Create without a destination|Crear sin destino
+Voltar|Back|Atrás
+Prévia das manobras|Preview turns|Vista previa de las maniobras
+Manobra anterior|Previous turn|Maniobra anterior
+Próxima manobra|Next turn|Siguiente maniobra
+Manobra {current} de {total}|Turn {current} of {total}|Maniobra {current} de {total}
 Créditos do mapa|Map credits|Créditos del mapa
 NOVA MISSÃO|NEW MISSION|NUEVA MISIÓN
 Missões|Missions|Misiones

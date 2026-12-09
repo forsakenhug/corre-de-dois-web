@@ -14,6 +14,8 @@ O modo **De carro** segue a geometria das vias. Se um local estiver fora da rua,
 
 No celular, o aplicativo abre no mapa de borda a borda. O botão **Missões** abre a lista numa folha separada, e **Nova missão** abre o editor.
 
+A criação agora tem duas etapas: **Pedido** e **Destino**. Dá para voltar sem apagar o rascunho aberto, buscar um endereço, marcar no mapa ou criar sem destino. No GPS, as setas de **Prévia das manobras** ou a lista de ruas mostram cada instrução e centralizam o ponto no mapa; não é navegação por voz nem recálculo automático.
+
 Quem recebe um convite com destino abre o mapa em tela cheia. **Ver detalhes da missão** mostra o pedido e deixa a pessoa responder. O GPS só pede localização quando a pessoa toca no botão. Convites sem destino ainda abrem os detalhes.
 
 Os novos links carregam dados compactados no próprio fragmento, sem serviço de encurtamento. Os links antigos continuam funcionando. Trate o link como particular: Base64 não é criptografia. A interface usa português, inglês ou espanhol conforme o navegador; títulos, nomes e endereços de quem criou ficam como foram digitados.

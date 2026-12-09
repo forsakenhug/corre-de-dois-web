@@ -32,15 +32,15 @@ export function decodeRoute(result){
 }
 export function describeStep(step,tr=text=>text){
  if(!step)return '';
- if(step.type==='depart')return step.name?tr('Saia pela {street}').replace('{street}',()=>step.name):tr('Siga pela via indicada');
+ if(step.type==='depart')return step.name?tr('Saia pela {road}').replace('{road}',()=>step.name):tr('Siga pela via indicada');
  if(step.type==='arrive')return tr('Chegada pela via');
  const d=step.modifier??'';
  let action='Siga em frente';
  if(step.type==='roundabout'||step.type==='rotary')action='Entre na rotatória';
  else if(d==='uturn')action='Faça o retorno';
- else if(step.type==='fork'&&(d.includes('left')||d.includes('right')))action=d.includes('left')?'Mantenha-se à esquerda':'Mantenha-se à direita';
- else if(d.includes('left')||d.includes('right'))action=d.includes('left')?'Vire à esquerda':'Vire à direita';
- return tr(action)+(step.name?' · '+step.name:'');
+ else if(d.includes('left')||d.includes('right'))action=step.type==='fork'?'Mantenha-se {direction}':'Vire {direction}';
+ const direction=d.includes('left')?'à esquerda':'à direita';
+ return tr(action).replace('{direction}',()=>tr(direction))+(step.name?' · '+step.name:'');
 }
 const cached=new Map();let lastSearch=0;
 export async function findPlaces(query){

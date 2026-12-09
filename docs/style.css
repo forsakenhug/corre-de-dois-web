@@ -266,3 +266,36 @@ body:has(#navigator.received-view[open]){overflow:hidden}
  body>main.wrap{position:fixed;inset:0;overflow:hidden}
  body>main.wrap>footer{display:none}
 }
+
+/* A two-step editor with one clear next action. */
+#editor{width:min(550px,calc(100vw - 22px))}
+#editor [hidden],.route-preview[hidden]{display:none!important}
+.mission-progress{display:flex;gap:8px;margin:14px 0 16px;padding:0;list-style:none}
+.mission-progress li{display:flex;gap:7px;align-items:center;flex:1;border-bottom:2px solid #48506d;padding:0 0 7px;color:#c3c3d3;font-size:.85rem}
+.mission-progress li[aria-current="step"]{color:#fff0e7;border-color:#ff9fc6;font-weight:850}
+.mission-progress li span:first-child{width:20px;height:20px;display:grid;place-items:center;border:1px solid #777a98;border-radius:50%;font-size:.66rem}
+.mission-progress li[aria-current="step"] span:first-child{background:#ff9fc6;color:#211428;border-color:#ff9fc6}
+#editor :is(h3,p){margin:0 0 9px}
+#editor h3{font-size:1.14rem}
+.mission-extras{padding:7px 0;margin-bottom:10px}
+.mission-extras summary{cursor:pointer;min-height:36px;color:#ffd0e6;padding:6px 0}
+.editor-summary{color:#d8ccdf;font-size:.84rem;overflow-wrap:anywhere}
+.editor-destination{display:flex;align-items:start;gap:7px;margin-top:8px;flex-wrap:wrap}
+.editor-destination #picked{margin:4px 0;flex:1;min-width:130px}
+.editor-actions{display:flex;justify-content:flex-end;gap:6px}
+.editor-actions button{min-height:44px}
+.route-preview{display:flex;align-items:center;justify-content:space-between;gap:8px;border-left:3px solid #f48ab7;background:#18263b;padding:6px 8px;margin:0}
+.route-preview-copy{min-width:0;overflow-wrap:anywhere}
+.route-preview-copy span{display:block;font-size:.68rem;color:#ffc8e1;line-height:1.2}
+.route-preview-copy strong{display:block;font-size:.85rem;font-weight:800}
+.route-preview-actions{display:flex;flex-shrink:0;gap:4px}
+.route-preview-actions button{font-size:1.25rem;padding:0;width:44px;height:44px;line-height:1}
+#street-steps button{font-size:.86rem;text-align:left;min-height:38px;padding:5px 8px}
+#street-steps [aria-current="step"]{border-color:#ff9ac8;color:#ffd5e7}
+#navigator.received-view[open]{grid-template-rows:auto minmax(315px,1fr) auto auto auto auto auto auto}
+@media(max-width:480px){
+ #editor .twocol{grid-template-columns:1fr}
+ .editor-actions #editor-submit{flex:1}
+ #navigator.received-view[open]{grid-template-rows:auto minmax(285px,1fr) auto auto auto auto auto auto}
+}
+.route-preview-actions [aria-disabled="true"]{opacity:.46;cursor:default}

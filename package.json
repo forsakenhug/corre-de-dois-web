@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "build:tiles": "esbuild src/map-tiles.mjs --bundle --format=esm --minify --legal-comments=inline --outfile=docs/map-tiles.mjs",
-    "test": "node --test model.test.mjs i18n.test.mjs"
+    "test": "node --test model.test.mjs i18n.test.mjs route-guide.test.mjs"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",

@@ -37,3 +37,11 @@ test('applies static localization without rewriting marked user data or values',
  assert.equal(input.values.placeholder,'Nickname');
  assert.equal(input.values.value,'Outra');
 });
+
+test('driving preview localizes instructions while preserving road names',async()=>{
+ const {describeStep}=await import('./docs/gps.mjs');
+ const en=text=>tr(text,{},'en');
+ assert.equal(describeStep({type:'depart',name:'Travessa da Passagem'},en),'Start on Travessa da Passagem');
+ assert.equal(describeStep({type:'turn',modifier:'left',name:'Rua do Sol'},en),'Turn left · Rua do Sol');
+ assert.match(tr('A rota termina na via, a {distance} m do pino em linha reta.',{distance:69},'en'),/69 m/);
+});
