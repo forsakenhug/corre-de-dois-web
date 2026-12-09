@@ -70,7 +70,7 @@ function label(ctx,def,f,parts,project,z,used){
  if(!name||name.length>48)return;
  let position,angle=0;
  const street=def.id==='street-names',water=def.id==='water-names';
- if(def.id==='place-names'&&['suburb','neighbourhood','quarter'].includes(f.properties.class)&&z<12)return;
+ if(def.id==='place-names'&&['suburb','neighbourhood','quarter'].includes(f.properties.class)&&z<14)return;
  if(f.type===2){
   const route=parts.reduce((a,b)=>a.length>b.length?a:b,[]);
   let best=0,chosen;
@@ -85,7 +85,8 @@ function label(ctx,def,f,parts,project,z,used){
  }else if(parts[0]?.[0])position=project(parts[0][0]);
  if(!position)return;
  const [x,y]=position;
- const px=street?Math.min(12,z-5):Math.min(15,z);
+ const isDistrict=def.id==='place-names'&&['suburb','neighbourhood','quarter'].includes(f.properties.class);
+ const px=street?Math.min(12,z-5):isDistrict?11:Math.min(15,z);
  const title=street||water?name:name.toUpperCase();
  ctx.save();ctx.font=(water?'italic 600 ':street?'600 ':'850 ')+px+'px system-ui';
  const half=ctx.measureText(title).width/2, rx=Math.abs(Math.cos(angle))*half+8, ry=Math.abs(Math.sin(angle))*half+9;
@@ -125,11 +126,6 @@ function render(canvas,vector,z,dx,dy,overzoom,ratio,useRelief){
    if(def.type==='fill'&&f.type===3){
     const outline=useRelief&&def.id==='buildings'&&z>=15?relief(ctx,parts,project,f.properties.render_height,z):project;
     path(ctx,parts,outline,true);ctx.fillStyle=def.paint['fill-color'];ctx.fill('evenodd');
-    if(def.id==='water'){
-     ctx.save();ctx.clip('evenodd');ctx.fillStyle='#99deec';ctx.globalAlpha=.11;
-     for(let y=4;y<size;y+=8)ctx.fillRect(0,y,size,.65);
-     ctx.restore();
-    }
     if(def.paint['fill-outline-color']){ctx.strokeStyle=def.paint['fill-outline-color'];ctx.lineWidth=.6;ctx.stroke();}
    }else if(def.type==='line'&&f.type===2){
     const width=value(def.paint['line-width'],f.properties,z,f.type);

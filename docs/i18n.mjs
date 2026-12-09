@@ -1,4 +1,6 @@
 const translations = `
+Missões|Missions|Misiones
+Controles do mapa|Map controls|Controles del mapa
 Corre de Dois • Central de missões|Corre de Dois • Mission hub|Corre de Dois • Central de misiones
 + Nova missão|+ New mission|+ Nueva misión
 ✦ CENTRAL DE MISSÕES|✦ MISSION HUB|✦ CENTRAL DE MISIONES

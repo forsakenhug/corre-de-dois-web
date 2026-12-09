@@ -146,3 +146,58 @@ fieldset{padding:10px 12px;border:1px solid var(--edge);border-radius:8px;margin
  .received-view .nav-received button{font-size:.78rem}
 }
 body:has(#navigator.received-view[open]){overflow:hidden}
+
+/* Pocket map: the map itself is the home screen, not a dashboard card. */
+.mobile-map-brand,.mobile-map-compass,.mobile-map-dock{display:none}
+@media(max-width:730px){
+ body{height:100dvh;overflow:hidden;background:#142338}
+ body>.top,body>main>.headline,body>footer{display:none}
+ body>main.wrap{width:100%;max-width:none;margin:0;padding:0;height:100dvh}
+ body>main>.layout{display:block;height:100%}
+ body>main>.layout>.board{display:none}
+ body>main>.layout>.district{height:100%;margin:0}
+ body>main>.layout>.district>.map{height:100%;border:0;border-radius:0;box-shadow:none}
+ body>main>.layout .mapcap,body>main>.layout .mapmsg{display:none}
+ body>main>.layout .mobile-map-brand{
+  display:flex;align-items:center;gap:7px;position:absolute;top:max(14px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));z-index:3;
+  color:#fff1e8;font-weight:900;line-height:1.1;letter-spacing:.11em;font-size:.76rem;background:#142034f5;border-top:2px solid #ff9cc6;padding:9px 10px;
+  box-shadow:0 3px 9px #0f142950;pointer-events:none
+ }
+ .mobile-map-brand :is(span,b){color:#ff9cc6}
+ body>main>.layout .mobile-map-compass{
+  position:absolute;z-index:3;right:max(13px,env(safe-area-inset-right));top:max(58px,calc(env(safe-area-inset-top) + 46px));
+  width:37px;height:37px;display:grid;align-content:center;justify-items:center;gap:0;border:1px solid #d2dae9a0;border-radius:50%;
+  background:#142034e8;color:#fff4ea;font-weight:850;font-size:.7rem;line-height:1;pointer-events:none
+ }
+ .mobile-map-compass i{font-style:normal;color:#ff9ccb;font-size:.9rem}
+ body>main>.layout .atlas-expand{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));background:#142034f5;min-height:42px;font-size:.78rem;padding:6px 9px}
+ body>main>.layout .map-feature{bottom:calc(115px + env(safe-area-inset-bottom));left:12px;right:55px}
+ body>main>.layout .map-callout{background:#142034fb;border-top-width:3px;min-height:0;padding:8px 9px;box-shadow:0 5px 13px #151a3677}
+ body>main>.layout .map-callout-copy strong{font-size:.95rem;line-height:1.12}
+ body>main>.layout .map-callout-location{margin-top:3px;color:#f1cedd}
+ body>main>.layout .map-callout-tag{font-size:.63rem}
+ body>main>.layout #board-map .leaflet-control-attribution{margin-bottom:calc(68px + env(safe-area-inset-bottom))}
+ body>main>.layout #board-map .leaflet-control-scale{margin-bottom:calc(99px + env(safe-area-inset-bottom))}
+ body>main>.layout #board-map .leaflet-control-zoom{margin-bottom:8px}
+ body>main>.layout #board-map .leaflet-control-zoom a{min-width:39px;line-height:39px;min-height:39px}
+ .mobile-map-dock{
+  position:fixed;display:grid;grid-template-columns:1fr 1fr 1.22fr;gap:1px;align-items:center;z-index:15;inset:auto 0 0;
+  padding:4px max(6px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  border-top:1px solid #8291a55e;background:#101a2afc;color:#fff0e6;box-shadow:0 -4px 14px #10172e55
+ }
+ .mobile-map-dock button{display:flex;justify-content:center;align-items:center;flex-direction:column;gap:2px;position:relative;min-height:52px;border:0;border-radius:2px;background:none;color:inherit;line-height:1.1;font-size:.72rem;font-weight:800}
+ .mobile-map-dock button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ .mobile-map-dock .dock-main{background:#ffa6cb;color:#28182a}
+ #mobile-count{position:absolute;top:4px;left:calc(50% + 8px);border-radius:99px;padding:2px 4px;background:#ffa6cb;color:#211932;font-size:.59rem}
+ #mobile-missions{margin:auto 0 0;width:100%;max-width:none;max-height:82dvh;border-radius:9px 9px 0 0;background:#152033;padding:13px 14px max(14px,env(safe-area-inset-bottom))}
+ #mobile-missions .dialog-head h2{font-size:1.22rem;margin:0}
+ #mobile-missions .board{border:0;background:none;border-radius:0;padding:0;box-shadow:none}
+ #mobile-missions .section-top h2{display:none}
+ #mobile-missions .mobile-example{margin-top:12px}
+ body>.top+main .map .map-health{top:57px;left:12px;right:auto;max-width:calc(100% - 102px)}
+ .atlas .mobile-map-brand,.atlas .mobile-map-compass{display:none}
+}
+@media(max-width:730px){
+ body>main>.layout>.district{padding:0;border:0}
+ body>main>.layout .atlas-expand{border-color:#dce8f388}
+}

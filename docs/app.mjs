@@ -1,10 +1,10 @@
 import {missionFragment,readMission,replyFragment,readReply,replyAllowed,isShareFragment} from './share.mjs?v=invites-1';
 import {glyph,userMissions,categoryNames} from './mission-icons.mjs';
 import {mapOptions,setZoomRail} from './map-controls.mjs?v=invites-1';
-import {coastalLayer} from './map-tiles.mjs?v=map-controls-1';
+import {coastalLayer} from './map-tiles.mjs?v=mobile-hud-1';
 import {makeMission,advance,statusText,visible,route} from './model.mjs';
 import {city,validPoint,safePlace,navUrl,routeEndpoint,decodeRoute,describeStep,findPlaces} from './gps.mjs?v=invites-1';
-import {locale,tr,applyLanguage} from './i18n.mjs?v=invites-1';
+import {locale,tr,applyLanguage} from './i18n.mjs?v=mobile-hud-1';
 applyLanguage();
 const tx=(key,params)=>tr(key,params);
 const $=s=>document.querySelector(s);
@@ -42,6 +42,7 @@ function link(text,url,cls){
 function close(id){$('#'+id).close();}
 function render(){
  const rows=visible(missions,filter);
+ $('#mobile-count').textContent=String(rows.length);$('#mobile-count').hidden=!rows.length;
  $('#count').textContent=rows.length===1?tr('1 missão'):tx('{count} missões',{count:rows.length});
  $('#list').replaceChildren();
  $('#pins').replaceChildren();
@@ -56,7 +57,7 @@ function render(){
  if(!rows.length){
    const blank=el('div',null,'empty-panel');
    if(!missions.length){
-    blank.append(icon('other','empty-symbol'),el('strong',tr('Nenhuma missão por aqui')),el('p',tr('As missões que você criar ou receber aparecem aqui.')),btn(tr('Criar primeira missão'),'primary',()=>$('#editor').showModal()));
+    blank.append(icon('other','empty-symbol'),el('strong',tr('Nenhuma missão por aqui')),el('p',tr('As missões que você criar ou receber aparecem aqui.')),btn(tr('Criar primeira missão'),'primary',openEditor));
    }else blank.append(el('p',tr('Nenhuma missão neste filtro.'),'empty'));
    $('#list').append(blank);
  }
@@ -69,6 +70,7 @@ function render(){
  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
 }
 function show(id){
+ if($('#mobile-missions').open)$('#mobile-missions').close();
  const m=id===demo.id?demo:missions.find(x=>x.id===id);if(!m)return;
  const d=$('#detail');d.replaceChildren();d.className='details mission-sheet';
  const head=el('div',null,'dialog-head');
@@ -111,7 +113,19 @@ function paintKind(){
  $('#kind-preview').replaceChildren(icon(k),el('span',(tr(categoryNames[k]??'Outra'))+' · '+tr('símbolo no mapa')));
 }
 kindSelect.onchange=paintKind;paintKind();
-$('#add').onclick=()=>$('#editor').showModal();
+const mobileSheet=$('#mobile-missions'),missionBoard=$('.board');
+const boardAnchor=document.createComment('mission-board');missionBoard.before(boardAnchor);
+function openEditor(){if(mobileSheet.open)mobileSheet.close();$('#editor').showModal();}
+$('#add').onclick=openEditor;$('#mobile-add').onclick=openEditor;
+$('#mobile-mission-open').onclick=()=>{$('#mobile-board-slot').append(missionBoard);mobileSheet.showModal();};
+$('#mobile-mission-close').onclick=()=>mobileSheet.close();
+mobileSheet.addEventListener('close',()=>{boardAnchor.after(missionBoard);});
+mobileSheet.querySelector('.mobile-example').onclick=()=>show(demo.id);
+$('#mobile-center').onclick=()=>{
+ if(!boardMap){tell(tr('O mapa não está disponível neste navegador.'));return;}
+ const mission=missions.find(x=>x.id===focusedMission);
+ boardMap.setView(mission?.destination?.point??waypoint?.point??demoPlace.point,mission?.destination?15.5:15,{animate:!reducedMotion});
+};
 $('[data-close]').onclick=()=>close('editor');
 $('#form').onsubmit=e=>{
  e.preventDefault();
@@ -208,7 +222,7 @@ function syncBoard(rows){
  const signature=placed.map(m=>m.id+'@'+m.destination.point.join(',')).join('|');
  if(signature!==viewSignature&&!atlas.open){
   if(points.length>1)boardMap.fitBounds(L.latLngBounds(points).pad(.28),{maxZoom:16});
-  else if(points.length===1)boardMap.setView(points[0],14);
+  else if(points.length===1)boardMap.setView(points[0],matchMedia('(max-width:730px)').matches?15:14);
  }
  viewSignature=signature;
  refreshAtlasLayers();
