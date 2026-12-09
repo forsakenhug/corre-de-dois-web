@@ -1,42 +1,56 @@
-const streetClasses=['motorway','trunk','primary','secondary','tertiary'];
-const localClasses=['minor','service','residential','living_street'];
-const value=(name,...stops)=>['interpolate',['linear'],['zoom'],...stops];
-const area=(id,source,color,filter)=>({id,type:'fill',source:'streets','source-layer':source,paint:{'fill-color':color},...(filter?{filter}:{})});
-const lane=(id,classList,color,width)=>({
- id,type:'line',source:'streets','source-layer':'transportation',
- filter:['all',['in',['get','class'],['literal',classList]],['!=',['get','brunnel'],'tunnel'],['match',['geometry-type'],['MultiLineString','LineString'],true,false]],
- layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':width}
+const street=['minor','residential','living_street','unclassified'];
+const collector=['tertiary','secondary'];
+const highway=['motorway','trunk','primary'];
+const zoom=(...stops)=>['interpolate',['linear'],['zoom'],...stops];
+const feature=(key,classes)=>['in',['get',key],['literal',classes]];
+const area=(id,source,color,filter,extra={})=>({
+ id,type:'fill',source:'streets','source-layer':source,paint:{'fill-color':color},...(filter?{filter}:{}),...extra
 });
-const textName=['coalesce',['get','name:latin'],['get','name']];
-const streetLabel={
- id:'street-names',type:'symbol',source:'streets','source-layer':'transportation_name',minzoom:15,
- layout:{'symbol-placement':'line','text-field':textName,'text-font':['Noto Sans Bold'],'text-size':value('',15,10,18,13),'symbol-spacing':280},
- paint:{'text-color':'#20324f','text-halo-color':'#dbeeff','text-halo-width':1.1}
+const transportation=(id,classes,color,width,structure='ground',minzoom=0,dash)=>{
+ const filter=['all',feature('class',classes)];
+ if(structure==='bridge')filter.push(['==',['get','brunnel'],'bridge']);
+ else filter.push(['!=',['get','brunnel'],'tunnel'],['!=',['get','brunnel'],'bridge']);
+ return {id,type:'line',source:'streets','source-layer':'transportation',minzoom,filter,
+  paint:{'line-color':color,'line-width':width,...(dash?{'line-dasharray':dash}:{})}};
 };
+function roads(structure){
+ const f=(name,classes,color,width,at)=>transportation(structure+'-'+name,classes,color,width,structure,at);
+ return [
+  f('service',['service'],'#98aebc',zoom(15,0,19,4),14),
+  f('street-casing',street,'#516b81',zoom(11,0,15,4.3,18,12),11),
+  f('street',street,'#c8d4dc',zoom(11,0,15,2.85,18,9),11),
+  f('collector-casing',collector,'#465f78',zoom(9,.6,14,4,18,15),8),
+  f('collector',collector,'#e2dfca',zoom(9,.4,14,2.55,18,11.5),8),
+  f('highway-casing',highway,'#324b67',zoom(7,.8,13,4.2,18,22),6),
+  f('highway',highway,'#f7dc9c',zoom(7,.5,13,2.55,18,17),6),
+  f('median',highway,'#fff4c6',zoom(14,0,17,.85,19,1.3),15)
+ ];
+}
+const symbol=(id,source,color,halo,minzoom,filter)=>({
+ id,type:'symbol',source:'streets','source-layer':source,minzoom,filter,paint:{'text-color':color,'text-halo-color':halo}
+});
+export const sea='#24728c';
 export function makeCoastalMap(){
  return {
-  version:8,name:'Corre de Dois – Litoral',sources:{
-   streets:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'}
-  },
-  glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources:{streets:{url:'https://tiles.openfreemap.org/planet',attribution:'<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>'}},
   layers:[
-   {id:'land',type:'background',paint:{'background-color':'#647dab'}},
-   area('city-blocks','landuse','#6e86b5',['in',['get','class'],['literal',['residential','commercial','retail','industrial']]]),
-   area('greenery','landcover','#87a975',['in',['get','class'],['literal',['wood','grass','farmland']]]),
-   area('parks','park','#8bb85c'),
-   area('ocean','water','#10aac8',['!=',['get','brunnel'],'tunnel']),
-   {id:'streams',type:'line',source:'streets','source-layer':'waterway',minzoom:11,paint:{'line-color':'#10aac8','line-width':value('',11,.7,17,3)}},
-   {...area('buildings','building','#8fa5d0'),minzoom:14.5,paint:{'fill-color':'#8fa5d0','fill-outline-color':'#7794c5'}},
-   lane('walkways',['path','track'],'#afc2e1',value('',13,0,17,1.4)),
-   lane('local-stroke',localClasses,'#6c87b5',value('',11,.65,15,3.3,18,9)),
-   lane('local-streets',localClasses,'#e3eeff',value('',11,.35,15,2.35,18,7.5)),
-   lane('arterial-stroke',streetClasses,'#657daa',value('',9,1,13,2.8,16,7,19,19)),
-   lane('arterial-streets',streetClasses,'#fff1bb',value('',9,.7,13,1.75,16,4.7,19,15)),
-   streetLabel,
-   {id:'place-names',type:'symbol',source:'streets','source-layer':'place',minzoom:8,
-    filter:['in',['get','class'],['literal',['city','town','village','suburb','neighbourhood','quarter']]],
-    layout:{'text-field':textName,'text-font':['Noto Sans Bold'],'text-transform':'uppercase','text-letter-spacing':.14,'text-size':value('',9,11,16,14),'text-max-width':12},
-    paint:{'text-color':'#f1f6ff','text-halo-color':'#354f79','text-halo-width':1.65}}
+   {id:'land',type:'background',paint:{'background-color':'#899aa6'}},
+   area('urban','landuse','#8c9fae',feature('class',['residential','commercial','retail'])),
+   area('industry','landuse','#a39998',feature('class',['industrial','railway','quarry'])),
+   area('wood','landcover','#527e68',feature('class',['wood','forest','scrub'])),
+   area('field','landcover','#82a07e',feature('class',['grass','farmland'])),
+   area('sand','landcover','#c9b69a',feature('class',['sand'])),
+   area('parks','park','#658e74'),
+   area('water','water',sea,['!=',['get','brunnel'],'tunnel']),
+   {id:'streams',type:'line','source-layer':'waterway',minzoom:11,paint:{'line-color':'#377f94','line-width':zoom(11,.7,17,3)}},
+   {...area('buildings','building','#a9bac7'),minzoom:14,paint:{'fill-color':'#a9bac7','fill-outline-color':'#8396a7'}},
+   transportation('footpaths',['path','track'],'#b7c6b4',zoom(14,.45,18,1.4),'ground',14,[2,2]),
+   ...roads('ground'),
+   transportation('rail',['rail'],'#526570',zoom(12,.5,18,1.8),'ground',12,[3,2]),
+   ...roads('bridge'),
+   symbol('water-names','water_name','#d3edf0','#24657e',10),
+   symbol('place-names','place','#f3f5f2','#42586c',8,feature('class',['city','town','suburb','neighbourhood','quarter','village'])),
+   symbol('street-names','transportation_name','#263f53','#e1ebee',15)
   ]
  };
 }

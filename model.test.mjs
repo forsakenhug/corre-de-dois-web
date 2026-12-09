@@ -42,10 +42,15 @@ import {makeCoastalMap} from './docs/map-style.mjs';
 test('vector design separates streets, blocks, greenery and water',()=>{
  const a=makeCoastalMap(), b=makeCoastalMap();
  const byId=Object.fromEntries(a.layers.map(l=>[l.id,l]));
- assert.equal(byId.ocean['source-layer'],'water');
- assert.equal(byId['local-streets']['source-layer'],'transportation');
- assert.notEqual(byId['local-streets'].paint['line-color'],byId['arterial-streets'].paint['line-color']);
+ assert.equal(byId.water['source-layer'],'water');
+ assert.equal(byId['ground-street']['source-layer'],'transportation');
+ assert.notEqual(byId['ground-street'].paint['line-color'],byId['ground-highway'].paint['line-color']);
  assert.equal(byId.buildings['source-layer'],'building');
+ const order=a.layers.map(l=>l.id);
+ assert.ok(order.indexOf('water')<order.indexOf('bridge-highway'));
+ assert.ok(order.indexOf('place-names')<order.indexOf('street-names'));
+ assert.ok(byId['bridge-street'].filter.some(part=>part[0]==='=='&&part[2]==='bridge'));
+ assert.ok(byId['ground-street'].filter.some(part=>part[0]==='!='&&part[2]==='tunnel'));
  a.sources.streets.attribution='changed';
  assert.match(b.sources.streets.attribution,/OpenStreetMap/);
 });

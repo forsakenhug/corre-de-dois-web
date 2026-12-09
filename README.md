@@ -27,6 +27,7 @@ O site é servido da pasta `docs/` pelo GitHub Pages.
 
 - Dados e status ficam no navegador. O link de convite carrega o texto da missão e o destino; compartilhe somente com quem você quer convidar. Quem tem o link pode responder. Link de resposta não é autenticação de identidade e não atualiza o remetente automaticamente.
 - O GPS só começa quando solicitado e para ao fechar o mapa. Não envia sua posição ao parceiro. O cálculo da rota envia origem e destino ao servidor FOSSGIS/OSRM.
+- O mapa expandido permite alternar o relevo ilustrativo dos prédios. Os contornos e as ruas vêm do mapa real; quando a altura não está disponível, o volume é apenas uma indicação visual.
 - Dados de mapa: OpenStreetMap via OpenFreeMap. Busca ocasional sob demanda: Photon, sem autocomplete. Se o serviço estiver indisponível, marque o ponto diretamente. A busca e o traçado dependem de serviços externos e não têm garantia de disponibilidade. Antes de aumentar o uso, configure instâncias próprias ou fornecedores com capacidade adequada.
 
 Código sob [licença MIT](LICENSE); dados e bibliotecas têm licenças próprias. Layout e símbolos originais, sem recursos do GTA.

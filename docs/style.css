@@ -53,3 +53,24 @@ fieldset{padding:10px 12px;border:1px solid var(--edge);border-radius:8px;margin
 .atlas-index{display:grid;gap:4px;max-height:min(42dvh,380px);overflow:auto}.atlas-index-row{color:#f8eef0;background:#2e2a48;border:1px solid #494460;border-radius:4px;padding:8px;min-height:38px;min-width:0;overflow-wrap:anywhere}.atlas-index-row .ui-icon{color:#ff9ac8}.atlas-personal{display:grid;grid-template-columns:1fr auto;gap:4px}
 .atlas-controls{display:flex;justify-content:flex-start;align-items:center;padding:0;gap:7px;flex-wrap:wrap}.atlas-controls [hidden]{display:none}#atlas-live{font-size:.83rem;color:#f6cae4}
 @media(max-width:730px){.atlas-shell{grid-template-rows:auto auto auto;gap:7px}.atlas-grid{grid-template-columns:1fr;gap:8px}.atlas .map{height:48dvh;min-height:300px}.atlas-panel{padding:9px}.atlas-filters{grid-template-columns:repeat(3,1fr)}.atlas-filters button{font-size:.75rem;padding:5px;min-height:39px}.atlas-filters .ui-icon{display:none}.atlas-index{max-height:94px}.atlas-controls button{font-size:.84rem;padding-inline:9px}.atlas-controls{position:sticky;bottom:0;background:#15152a;padding-block:6px;z-index:50}}
+/* Full-screen cartography */
+#board-map,#live-map{background:#899aa6}
+.atlas{background:#101b27}
+.atlas-shell{width:min(1800px,100%);gap:8px}
+.atlas-bar{border-bottom-color:#e0bba0;padding-bottom:10px}.atlas-bar h2{letter-spacing:-.045em}
+.atlas-kicker{color:#f6c6a6}
+.atlas-panel{background:#182938;border-color:#375065}
+.atlas-index-row{background:#243b4d;border-color:#405a70}
+.atlas-legend{display:flex;flex-wrap:wrap;gap:12px;color:#dce6ee;font-size:.74rem;margin-top:18px;border-top:1px solid #405a70;padding-top:12px}
+.atlas-legend span{display:inline-flex;align-items:center;gap:6px}
+.atlas-legend i{height:4px;width:19px;display:inline-block;border-radius:3px}
+.highway-key{background:#f7dc9c}.route-key{background:#ff69b7}
+#atlas-relief[aria-pressed="true"]{color:#f8dfbf;border-color:#dfbf95;background:#2b3b4a}
+.leaflet-control-scale-line{color:#f6f9fb;background:#182837e8;text-shadow:none;border-color:#eef5ff;border-width:0 1px 2px;font-size:10px;line-height:1.35;text-align:center;text-transform:none}
+#board-map .leaflet-control-scale{margin-bottom:12px}
+.district:not(.atlas .district) .leaflet-control-scale{margin-bottom:72px}
+@media(max-width:730px){
+ .atlas .map{height:54dvh;min-height:300px}
+ .atlas-legend{margin-top:10px;padding-top:8px}
+ .atlas-panel{padding:10px}
+}

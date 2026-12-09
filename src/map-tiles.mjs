@@ -32,6 +32,7 @@ function value(expr,p,z,type){
  case 'get':return p[args[0]];
  case 'literal':return args[0];
  case 'in':return read(args[1]).includes(read(args[0]));
+ case '==':return read(args[0])===read(args[1]);
  case '!=':return read(args[0])!==read(args[1]);
  case 'all':return args.every(read);
  case 'geometry-type':return ({1:'Point',2:'LineString',3:'Polygon'})[type];
@@ -56,10 +57,12 @@ function path(ctx,parts,project,close){
  }
 }
 function label(ctx,def,f,parts,project,z,used){
- const name=f.properties['name:latin']??f.properties.name;
+ const name=f.properties.name??f.properties['name:latin'];
  if(!name||name.length>48)return;
- let position,angle=0,street=def.id==='street-names';
- if(street){
+ let position,angle=0;
+ const street=def.id==='street-names',water=def.id==='water-names';
+ if(def.id==='place-names'&&['suburb','neighbourhood','quarter'].includes(f.properties.class)&&z<12)return;
+ if(f.type===2){
   const route=parts.reduce((a,b)=>a.length>b.length?a:b,[]);
   let best=0,chosen;
   for(let i=1;i<route.length;i++){
@@ -73,13 +76,29 @@ function label(ctx,def,f,parts,project,z,used){
  }else if(parts[0]?.[0])position=project(parts[0][0]);
  if(!position)return;
  const [x,y]=position;
- if(x<17||x>239||y<14||y>242||used.some(([a,b])=>Math.abs(x-a)<65&&Math.abs(y-b)<18))return;
- used.push([x,y]);
- const px=street?Math.min(12,Math.max(8,z-5)):Math.min(13,Math.max(10,z-2));
- ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.font='800 '+px+'px system-ui';
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle=def.paint['text-halo-color'];ctx.lineWidth=2.4;ctx.strokeText(street?name:name.toUpperCase(),0,0);ctx.fillStyle=def.paint['text-color'];ctx.fillText(street?name:name.toUpperCase(),0,0);ctx.restore();
+ const px=street?Math.min(12,z-5):Math.min(15,z);
+ const title=street||water?name:name.toUpperCase();
+ ctx.save();ctx.font=(water?'italic 600 ':street?'600 ':'850 ')+px+'px system-ui';
+ const half=ctx.measureText(title).width/2, rx=Math.abs(Math.cos(angle))*half+8, ry=Math.abs(Math.sin(angle))*half+9;
+ if(x-rx<0||x+rx>size||y-ry<0||y+ry>size||used.some(([a,b,w,h])=>Math.abs(x-a)<rx+w&&Math.abs(y-b)<ry+h)){ctx.restore();return;}
+ used.push([x,y,rx,ry]);ctx.translate(x,y);ctx.rotate(angle);
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle=def.paint['text-halo-color'];
+ ctx.lineWidth=street?2.25:3.1;ctx.strokeText(title,0,0);
+ ctx.fillStyle=def.paint['text-color'];ctx.fillText(title,0,0);ctx.restore();
 }
-function render(canvas,vector,z,dx,dy,overzoom,ratio){
+function relief(ctx,parts,project,height,z){
+ const lift=Math.min(12,Math.max(1,Number(height)||4)*.1*2**((z-16)*.65));
+ const roof=p=>{const [x,y]=project(p);return [x-lift*.37,y-lift];};
+ path(ctx,parts,project,true);ctx.fillStyle='#61768a';ctx.fill('evenodd');
+ for(const ring of parts)for(let i=1;i<ring.length;i++){
+  const a=ring[i-1],b=ring[i],pa=project(a),pb=project(b);
+  if((pb[0]-pa[0])-(pb[1]-pa[1])*.37<=0)continue;
+  ctx.beginPath();ctx.moveTo(...pa);ctx.lineTo(...pb);ctx.lineTo(...roof(b));ctx.lineTo(...roof(a));ctx.closePath();
+  ctx.fillStyle=pb[1]>pa[1]?'#72899b':'#8397a9';ctx.fill();
+ }
+ return roof;
+}
+function render(canvas,vector,z,dx,dy,overzoom,ratio,useRelief){
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
  ctx.setTransform(ratio,0,0,ratio,0,0);
  ctx.fillStyle=design.layers[0].paint['background-color'];ctx.fillRect(0,0,size,size);
@@ -95,11 +114,17 @@ function render(canvas,vector,z,dx,dy,overzoom,ratio){
    if(max[0]<-18||max[1]<-18||min[0]>274||min[1]>274)continue;
    const parts=f.loadGeometry();
    if(def.type==='fill'&&f.type===3){
-    path(ctx,parts,project,true);ctx.fillStyle=def.paint['fill-color'];ctx.fill('evenodd');
+    const outline=useRelief&&def.id==='buildings'&&z>=15?relief(ctx,parts,project,f.properties.render_height,z):project;
+    path(ctx,parts,outline,true);ctx.fillStyle=def.paint['fill-color'];ctx.fill('evenodd');
+    if(def.id==='water'){
+     ctx.save();ctx.clip('evenodd');ctx.fillStyle='#99deec';ctx.globalAlpha=.11;
+     for(let y=4;y<size;y+=8)ctx.fillRect(0,y,size,.65);
+     ctx.restore();
+    }
     if(def.paint['fill-outline-color']){ctx.strokeStyle=def.paint['fill-outline-color'];ctx.lineWidth=.6;ctx.stroke();}
    }else if(def.type==='line'&&f.type===2){
     const width=value(def.paint['line-width'],f.properties,z,f.type);
-    if(width>0){path(ctx,parts,project,false);ctx.strokeStyle=def.paint['line-color'];ctx.lineWidth=width;ctx.stroke();}
+    if(width>0){path(ctx,parts,project,false);ctx.strokeStyle=def.paint['line-color'];ctx.lineWidth=width;ctx.setLineDash(def.paint['line-dasharray']??[]);ctx.stroke();}
    }else if(def.type==='symbol')label(ctx,def,f,parts,project,z,used);
   }
  }
@@ -114,10 +139,10 @@ export function coastalLayer(L,routing){
    const v=Math.min(coords.z,vectorLimit), factor=2**(coords.z-v);
    const px=Math.floor(coords.x/factor),py=Math.floor(coords.y/factor);
    getVectorTile(v,px,py)
-    .then(tile=>{render(c,tile,coords.z,coords.x-px*factor,coords.y-py*factor,factor,ratio);done(null,c);})
+    .then(tile=>{render(c,tile,coords.z,coords.x-px*factor,coords.y-py*factor,factor,ratio,this.options.relief);done(null,c);})
     .catch(error=>done(error,c));
    return c;
   }
  });
- return new Layer({attribution,maxZoom:19,keepBuffer:1,updateWhenIdle:true});
+ return new Layer({attribution,relief:true,maxZoom:19,keepBuffer:1,updateWhenIdle:true});
 }

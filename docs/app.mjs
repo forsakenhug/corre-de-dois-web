@@ -7,6 +7,8 @@ const $=s=>document.querySelector(s);
 let destination=null;
 const storageKey='corre-de-dois:v1';
 let missions=[], filter='open', timer, boardMap, boardPins, focusedMission, viewSignature;
+let boardTiles, useRelief=true;
+try{useRelief=localStorage.getItem('corre-de-dois:map-flat')!=='1';}catch{}
 const demoPlace=safePlace({label:'Casa das Tulhas · São Luís',point:[-2.529313,-44.305656]});
 const demo={...makeMission({title:'Traga um café gelado',person:'Lia',kind:'coffee',detail:'Sem açúcar, por favor.',reward:'Você escolhe o filme.'},'demo-coffee'),demo:true,destination:demoPlace,location:demoPlace.label};
 try {
@@ -179,7 +181,8 @@ function syncBoard(rows){
  if(!boardMap){
   $('#board-map').closest('.map').classList.add('has-streets');
   boardMap=L.map('board-map',{scrollWheelZoom:false,zoomControl:false}).setView(demoPlace.point,15);
-  const view=tileLayer(false).addTo(boardMap);
+  const view=boardTiles=tileLayer(false).addTo(boardMap);
+  L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(boardMap);
   view.on('tileerror',()=>{$('#map-source').textContent='Algumas ruas podem não carregar';});
   L.control.zoom({position:'bottomright',zoomInTitle:'Aproximar',zoomOutTitle:'Afastar'}).addTo(boardMap);
   boardPins=L.layerGroup().addTo(boardMap);
@@ -215,7 +218,9 @@ function focusMapMission(m){
  }
 }
 function tileLayer(routing){
- return coastalLayer(L,routing);
+ const layer=coastalLayer(L,routing);
+ layer.options.relief=useRelief;
+ return layer;
 }
 function interestText(state){
  return state.mode==='pick'?'Toque no mapa ou use “Marcar centro do mapa”.':'Escolha como sair e toque em “Usar minha localização”.';
@@ -238,7 +243,8 @@ function openMap(mode,place,after,demoOrigin,kind='other'){
  if(!window.L){stats.textContent='Mapa indisponível neste navegador.';return;}
  const starting=place?.point??city;
  const map=L.map('live-map',{scrollWheelZoom:false}).setView(starting,place?16:14);state.map=map;
- const tiles=tileLayer(mode==='route').addTo(map);
+ const tiles=tileLayer(mode==='route').addTo(map);state.tiles=tiles;
+ L.control.scale({position:'bottomleft',imperial:false,maxWidth:80}).addTo(map);
  tiles.once('tileerror',()=>{if(nav===state&&!state.pos)stats.textContent='Algumas ruas podem não carregar. Use o Google Maps se precisar.';});
  const marker=(point)=>{
   if(state.marker)state.marker.setLatLng(point);
@@ -319,8 +325,8 @@ async function calculate(state){
   clearRoute(state);
   const trace={lineCap:'round',lineJoin:'round',smoothFactor:0,interactive:false};
   state.line=[
-   L.polyline(result.points,{...trace,color:'#192344',weight:8,opacity:.98}).addTo(state.map),
-   L.polyline(result.points,{...trace,color:'#fa79bd',weight:4.5,opacity:1}).addTo(state.map)
+   L.polyline(result.points,{...trace,color:'#401a3c',weight:9,opacity:.98}).addTo(state.map),
+   L.polyline(result.points,{...trace,color:'#ff69b7',weight:5.5,opacity:1}).addTo(state.map)
   ];
   if(!state.watch)state.origin?.setLatLng(result.origin.point);
   state.line.push(L.circleMarker(result.arrival.point,{radius:5,color:'#fff5fd',fillColor:'#f278b4',fillOpacity:1,weight:2,interactive:false}).addTo(state.map));
@@ -396,6 +402,14 @@ function drawAtlasFilters(){
   b.append(el('span',name));filters.append(b);
  }
 }
+const reliefToggle=$('#atlas-relief');
+reliefToggle.setAttribute('aria-pressed',String(useRelief));
+reliefToggle.onclick=()=>{
+ useRelief=!useRelief;
+ reliefToggle.setAttribute('aria-pressed',String(useRelief));
+ for(const layer of [boardTiles,nav?.tiles])if(layer){layer.options.relief=useRelief;layer.redraw();}
+ try{localStorage.setItem('corre-de-dois:map-flat',useRelief?'0':'1');}catch{}
+};
 $('#open-atlas').onclick=()=>{
  if(!boardMap){tell('O mapa não está disponível neste navegador.');return;}
  atlasSlot.append(district);atlas.showModal();atlasFilter='all';drawAtlasFilters();
